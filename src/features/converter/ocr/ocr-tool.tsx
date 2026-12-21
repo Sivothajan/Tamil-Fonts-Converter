@@ -686,6 +686,7 @@ export default function OcrTool() {
                 </CardHeader>
                 <CardContent className="grid gap-2">
                   <Textarea
+                    id={'ocr-comparison-' + result.id}
                     aria-label={getOcrModel(result.id).label + ' comparison'}
                     value={result.text}
                     rows={6}

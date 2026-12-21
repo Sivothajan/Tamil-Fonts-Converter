@@ -170,6 +170,7 @@ export function OcrResultPanel({
         </div>
         <div className="relative h-(--ocr-work-area) min-w-0">
           <Textarea
+            id="ocr-extracted-text"
             aria-label={editable ? 'Extracted text' : `${encoding} output`}
             aria-describedby="ocr-output-help"
             className="field-sizing-fixed h-full min-h-0 resize-none
