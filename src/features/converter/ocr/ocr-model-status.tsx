@@ -244,10 +244,11 @@ export function OcrModelStatus({
           align="end"
           sideOffset={6}
           finalFocus={trigger}
-          className="max-h-(--available-height) w-80 max-w-(--available-width)
+          className="h-[min(32rem,var(--available-height))] w-80
+            max-w-(--available-width) scrollbar-thin [scrollbar-gutter:stable]
             gap-3 overflow-auto bg-card p-3 opacity-100 duration-0
             motion-safe:data-open:animate-none
-            motion-safe:data-closed:animate-none"
+            motion-safe:data-closed:animate-none [&>*]:shrink-0"
         >
           <div className="grid gap-1">
             <PopoverTitle className="text-base">OCR models</PopoverTitle>
@@ -299,14 +300,14 @@ export function OcrModelStatus({
           {canCancel && (
             <Button
               variant="outline"
-              className="min-h-11 self-start"
+              className="min-h-11 w-full"
               onClick={onCancel}
             >
               Cancel download
             </Button>
           )}
           {canDownload && (
-            <Button className="min-h-11 self-start" onClick={onDownload}>
+            <Button className="min-h-11 w-full" onClick={onDownload}>
               {error
                 ? 'Retry download'
                 : saved
@@ -487,7 +488,7 @@ export function OcrModelStatus({
               <Button
                 ref={removeButton}
                 variant="destructive"
-                className="min-h-11 self-start"
+                className="min-h-11 w-full"
                 onClick={() => setConfirmRemove(true)}
               >
                 Remove downloaded models

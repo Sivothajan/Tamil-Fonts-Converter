@@ -75,6 +75,56 @@ test('model picker uses keyboard and mobile-friendly shadcn overlays', async ({
   }
 });
 
+test('keeps the OCR download action width stable on retry', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/recognition.onnx', (route) => route.abort());
+  await page.goto('/ocr');
+  await manage(page).click();
+  const download = page.getByRole('button', { name: 'Download OCR files' });
+  await expect(download).toBeVisible();
+  const initialWidth = (await download.boundingBox())!.width;
+  await download.click();
+  const retry = page.getByRole('button', { name: 'Retry download' });
+  await expect(retry).toBeVisible();
+  expect((await retry.boundingBox())!.width).toBe(initialWidth);
+});
+
+test('keeps OCR model details in a stable scrollable popover', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/ocr');
+  await manage(page).click();
+  const popup = page.locator('[data-slot="popover-content"]');
+  await expect(popup).toBeVisible();
+  const before = (await popup.boundingBox())!;
+  await page.getByRole('button', { name: 'Technical details' }).click();
+  await expect(
+    page.getByText('Model identifier', { exact: true })
+  ).toBeVisible();
+  const after = (await popup.boundingBox())!;
+  expect(after.height).toBe(before.height);
+  expect(after.width).toBe(before.width);
+  await expect(popup).toHaveCSS('scrollbar-width', 'thin');
+});
+
+test('gives OCR form controls an id or name on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/ocr');
+  await expect(
+    page.getByRole('textbox', { name: 'Extracted text' })
+  ).toBeVisible();
+  const missing = await page
+    .locator('main input:not([type=hidden]), main textarea, main select')
+    .evaluateAll((fields) =>
+      fields
+        .filter((field) => !field.id && !field.getAttribute('name'))
+        .map((field) => field.getAttribute('aria-label') || field.tagName)
+    );
+  expect(missing).toEqual([]);
+});
 async function selectEncoding(page: Page, font: string) {
   const picker = page.getByRole('combobox', { name: 'Output encoding' });
   await picker.fill(font);
@@ -485,6 +535,7 @@ test('cancels a first download, recovers from an invalid cached model and reject
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/png').split(',')[1];
   });
+  await expect(image).toBeEnabled();
   await image.setInputFiles({
     name: 'blank.png',
     mimeType: 'image/png',
@@ -498,6 +549,30 @@ test('cancels a first download, recovers from an invalid cached model and reject
   ).toHaveValue(mixed);
 });
 
+test('does not paint the footer while the server loading shell is showing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.route('**/ocr', async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const end = html.indexOf('</footer>');
+    expect(end).toBeGreaterThan(0);
+    const shell = html
+      .slice(0, end + '</footer>'.length)
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+    await route.fulfill({ response, body: shell + '</body></html>' });
+  });
+  await page.goto('/ocr');
+  await expect(page.locator('main[aria-busy="true"]')).toBeVisible();
+  await expect(
+    page.getByRole('contentinfo', { includeHidden: true })
+  ).toBeHidden();
+  await page.unroute('**/ocr');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tamil OCR' })).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toBeVisible();
+});
 test('keeps the workspace stable and fits shorter desktop viewports', async ({
   page,
   browserName,
@@ -514,17 +589,21 @@ test('keeps the workspace stable and fits shorter desktop viewports', async ({
         const shift = entry as PerformanceEntry & {
           value: number;
           hadRecentInput: boolean;
-          sources: { node: Node | null }[];
+          sources: {
+            node: Node | null;
+            previousRect: DOMRectReadOnly;
+            currentRect: DOMRectReadOnly;
+          }[];
         };
         if (!shift.hadRecentInput) {
           shifts.push({
             value: shift.value,
             time: shift.startTime,
-            sources: shift.sources.map(({ node }) =>
+            sources: shift.sources.map(({ node, previousRect, currentRect }) =>
               node instanceof HTMLElement
                 ? node.id ||
                   node.dataset.slot ||
-                  `${node.tagName}: ${node.textContent?.slice(0, 70)}`
+                  `${node.tagName}: ${node.textContent?.slice(0, 70)} ${JSON.stringify({ previousRect, currentRect, scrollY, main: document.querySelector('main')?.getBoundingClientRect(), footer: document.querySelector('footer')?.getBoundingClientRect() })}`
                 : (node?.nodeName ?? '')
             ),
           });
