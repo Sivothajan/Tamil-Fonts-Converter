@@ -1,7 +1,22 @@
-import { CircleAlert, CircleCheck, Download } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
 import {
   Popover,
   PopoverContent,
@@ -9,6 +24,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
+import { Separator } from '@/components/ui/separator';
 import {
   Tooltip,
   TooltipContent,
@@ -273,7 +289,11 @@ export function OcrModelStatus({
                 )}
               </>
             )}
-            {error && !showRing && <p className="text-destructive">{error}</p>}
+            {error && !showRing && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
             {message && !showRing && !error && <p>{message}</p>}
           </div>
           {canCancel && (
@@ -294,103 +314,142 @@ export function OcrModelStatus({
                   : 'Download OCR files'}
             </Button>
           )}
-          <div className="border-t pt-2 text-xs text-muted-foreground">
+          <Separator />
+          <div className="grid gap-1 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Other models</p>
-            {ocrModels
-              .filter((entry) => entry.id !== modelId)
-              .map((entry) => (
-                <div
-                  key={entry.id}
-                  className="mt-1 flex items-center justify-between gap-1"
-                >
-                  <p>
-                    {entry.label} ·{' '}
-                    {modelStates[entry.id] === 'cached'
-                      ? 'Installed'
-                      : modelStates[entry.id] === 'incomplete'
-                        ? 'Incomplete'
-                        : 'Not downloaded'}
-                    {entry.bytes ? ' · ' + formatOcrBytes(entry.bytes) : ''}
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy || !entry.available}
-                    onClick={() => onChoose(entry.id)}
+            <ItemGroup>
+              {ocrModels
+                .filter((entry) => entry.id !== modelId)
+                .map((entry) => (
+                  <Item
+                    key={entry.id}
+                    role="listitem"
+                    size="xs"
+                    variant="outline"
                   >
-                    Manage
-                  </Button>
-                </div>
-              ))}
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="line-clamp-none leading-snug">
+                        {entry.label}
+                      </ItemTitle>
+                      <ItemDescription>
+                        {formatOcrBytes(entry.bytes)}
+                      </ItemDescription>
+                      <Badge
+                        variant={
+                          modelStates[entry.id] === 'cached'
+                            ? 'secondary'
+                            : modelStates[entry.id] === 'incomplete'
+                              ? 'destructive'
+                              : 'outline'
+                        }
+                      >
+                        {modelStates[entry.id] === 'cached'
+                          ? 'Installed'
+                          : modelStates[entry.id] === 'incomplete'
+                            ? 'Incomplete'
+                            : 'Not downloaded'}
+                      </Badge>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-10"
+                        disabled={busy || !entry.available}
+                        onClick={() => onChoose(entry.id)}
+                      >
+                        Manage
+                      </Button>
+                    </ItemActions>
+                  </Item>
+                ))}
+            </ItemGroup>
           </div>
-          <details className="border-t pt-1 text-xs">
-            <summary
-              className="cursor-pointer rounded-sm py-2 font-medium
-                focus-visible:outline-2 focus-visible:outline-ring"
+          <Separator />
+          <Collapsible className="text-xs">
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="group w-full justify-between"
+                />
+              }
             >
               Technical details
-            </summary>
-            <dl className="grid gap-1.5 pt-1 text-muted-foreground">
-              {progress && (
+              <ChevronDown
+                data-icon="inline-end"
+                className="group-aria-expanded:rotate-180"
+              />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <dl className="grid gap-1.5 pt-1 text-muted-foreground">
+                {progress && (
+                  <div>
+                    <dt className="font-medium text-foreground">
+                      Current file
+                    </dt>
+                    <dd className="break-all">{progress.asset}</dd>
+                  </div>
+                )}
                 <div>
-                  <dt className="font-medium text-foreground">Current file</dt>
-                  <dd className="break-all">{progress.asset}</dd>
+                  <dt className="font-medium text-foreground">
+                    Model identifier
+                  </dt>
+                  <dd>{model.id}</dd>
                 </div>
-              )}
-              <div>
-                <dt className="font-medium text-foreground">
-                  Model identifier
-                </dt>
-                <dd>{model.id}</dd>
-              </div>
-              {modelFiles.map((file) => (
-                <div key={file.path}>
-                  <dt className="font-medium text-foreground">{file.label}</dt>
-                  <dd className="break-all tabular-nums">
-                    {file.path.split('/').at(-1)} · {formatOcrBytes(file.bytes)}
+                {modelFiles.map((file) => (
+                  <div key={file.path}>
+                    <dt className="font-medium text-foreground">
+                      {file.label}
+                    </dt>
+                    <dd className="break-all tabular-nums">
+                      {file.path.split('/').at(-1)} ·{' '}
+                      {formatOcrBytes(file.bytes)}
+                    </dd>
+                  </div>
+                ))}
+                <div>
+                  <dt className="font-medium text-foreground">
+                    Verified model and WASM storage
+                  </dt>
+                  <dd className="tabular-nums">
+                    {formatOcrBytes(assets?.bytes ?? 0)} /{' '}
+                    {formatOcrBytes(model.bytes ?? 0)}
                   </dd>
                 </div>
-              ))}
-              <div>
-                <dt className="font-medium text-foreground">
-                  Verified model and WASM storage
-                </dt>
-                <dd className="tabular-nums">
-                  {formatOcrBytes(assets?.bytes ?? 0)} /{' '}
-                  {formatOcrBytes(model.bytes ?? 0)}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-foreground">
-                  Runtime versions
-                </dt>
-                <dd>
-                  {modelId !== 'tesseract-best-tamil'
-                    ? 'ONNX ' + ocrAssets.runtimeVersion
-                    : 'Tesseract.js 7.0.0'}{' '}
-                  · PDF.js {pdfRuntimeVersion}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-foreground">OCR engine</dt>
-                <dd>
-                  {engine
-                    ? 'Initialized for recognition'
-                    : 'Starts when needed'}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-foreground">
-                  OCR page and PDF reader
-                </dt>
-                <dd>
-                  {shell
-                    ? 'Saved with the OCR worker and required page assets'
-                    : 'Offline files unavailable'}
-                </dd>
-              </div>
-            </dl>
-          </details>
+                <div>
+                  <dt className="font-medium text-foreground">
+                    Runtime versions
+                  </dt>
+                  <dd>
+                    {modelId !== 'tesseract-best-tamil'
+                      ? 'ONNX ' + ocrAssets.runtimeVersion
+                      : 'Tesseract.js 7.0.0'}{' '}
+                    · PDF.js {pdfRuntimeVersion}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-foreground">OCR engine</dt>
+                  <dd>
+                    {engine
+                      ? 'Initialized for recognition'
+                      : 'Starts when needed'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-foreground">
+                    OCR page and PDF reader
+                  </dt>
+                  <dd>
+                    {shell
+                      ? 'Saved with the OCR worker and required page assets'
+                      : 'Offline files unavailable'}
+                  </dd>
+                </div>
+              </dl>
+            </CollapsibleContent>
+          </Collapsible>
           {!busy &&
             hasStoredModels &&
             (confirmRemove ? (

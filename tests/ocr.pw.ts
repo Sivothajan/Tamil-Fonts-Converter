@@ -9,6 +9,10 @@ import {
   ocrDownloadBytes,
   pdfAssetBase,
 } from '@/features/converter/ocr/manifest';
+import {
+  getOcrModel,
+  type OcrModelId,
+} from '@/features/converter/ocr/providers';
 import type {
   OcrRequest,
   OcrResponse,
@@ -24,6 +28,52 @@ const sourceStatus = (page: Page) => page.locator('#ocr-progress-label');
 const modelStatus = (page: Page) =>
   page.getByRole('region', { name: 'Offline OCR' });
 const manage = (page: Page) => modelStatus(page).getByRole('button');
+
+async function chooseModel(
+  page: Page,
+  name: 'OCR model' | 'Compare with',
+  id: OcrModelId
+) {
+  const picker = page.getByRole('combobox', { name });
+  await picker.click();
+  const label = getOcrModel(id).label;
+  const option = page.getByRole('option').filter({ hasText: label });
+  await expect(option).toBeVisible();
+  await option.click();
+  await expect(picker).toContainText(label);
+}
+
+test('model picker uses keyboard and mobile-friendly shadcn overlays', async ({
+  page,
+}) => {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/ocr');
+    const picker = page.getByRole('combobox', { name: 'OCR model' });
+    await chooseModel(page, 'OCR model', 'ppocr-v5-tamil');
+    await picker.focus();
+    await picker.press('ArrowDown');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await expect(
+      page.getByRole('option', { name: 'PaddleOCR v5' })
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).not.toBeVisible();
+    await chooseModel(page, 'OCR model', 'tamil-handwritten');
+    await manage(page).click();
+    const details = page.getByRole('button', { name: 'Technical details' });
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    await details.click();
+    await expect(details).toHaveAttribute('aria-expanded', 'true');
+    await expect(
+      page.getByText('Model identifier', { exact: true })
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth)
+    ).toBeLessThanOrEqual(width);
+  }
+});
 
 async function selectEncoding(page: Page, font: string) {
   const picker = page.getByRole('combobox', { name: 'Output encoding' });
@@ -847,9 +897,7 @@ test('Tesseract can install, extract Tamil locally, and reopen offline independe
 }) => {
   test.setTimeout(120_000);
   await page.goto('/ocr');
-  await page
-    .getByRole('combobox', { name: 'OCR model' })
-    .selectOption('tesseract-best-tamil');
+  await chooseModel(page, 'OCR model', 'tesseract-best-tamil');
   await expect(manage(page)).toHaveAccessibleName('Download OCR models');
   await page
     .getByLabel('Choose an image or PDF')
@@ -872,8 +920,8 @@ test('Tesseract can install, extract Tamil locally, and reopen offline independe
   ).toHaveValue(/தமிழ்\u200c? Tamil 2026/, { timeout: 30_000 });
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'OCR model' })).toHaveValue(
-    'tesseract-best-tamil'
+  await expect(page.getByRole('combobox', { name: 'OCR model' })).toContainText(
+    getOcrModel('tesseract-best-tamil').label
   );
   await expect(modelStatus(page).getByRole('status')).toHaveText(
     'Ready offline'
@@ -898,9 +946,7 @@ test('experimental handwriting recognizes the publisher sample locally', async (
   );
   test.setTimeout(120_000);
   await page.goto('/ocr');
-  await page
-    .getByRole('combobox', { name: 'OCR model' })
-    .selectOption('tamil-handwritten');
+  await chooseModel(page, 'OCR model', 'tamil-handwritten');
   await manage(page).click();
   await page
     .getByRole('button', { name: 'Download OCR files', exact: true })
@@ -917,8 +963,8 @@ test('experimental handwriting recognizes the publisher sample locally', async (
   ).toHaveValue('செகுவேரா', { timeout: 30_000 });
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'OCR model' })).toHaveValue(
-    'tamil-handwritten'
+  await expect(page.getByRole('combobox', { name: 'OCR model' })).toContainText(
+    getOcrModel('tamil-handwritten').label
   );
   await page.getByLabel('Choose an image or PDF').setInputFiles(sample!);
   await page.getByRole('button', { name: 'Extract text' }).click();
@@ -941,9 +987,7 @@ test('comparison of installed models preserves existing edits until selected', a
     { timeout: 50_000 }
   );
   await page.keyboard.press('Escape');
-  await page
-    .getByRole('combobox', { name: 'OCR model' })
-    .selectOption('tesseract-best-tamil');
+  await chooseModel(page, 'OCR model', 'tesseract-best-tamil');
   await manage(page).click();
   await page
     .getByRole('button', { name: 'Download OCR files', exact: true })
@@ -961,9 +1005,7 @@ test('comparison of installed models preserves existing edits until selected', a
   await page
     .getByRole('button', { name: 'Compare models', exact: true })
     .click();
-  await page
-    .getByRole('combobox', { name: 'Compare with' })
-    .selectOption('ppocr-v5-tamil');
+  await chooseModel(page, 'Compare with', 'ppocr-v5-tamil');
   await page.getByRole('button', { name: 'Run comparison' }).click();
   await expect(
     page.getByRole('textbox', { name: 'PaddleOCR v5 comparison' })
@@ -977,9 +1019,7 @@ test('comparison of installed models preserves existing edits until selected', a
   await expect(modelStatus(page).getByRole('status')).toContainText(
     'Downloaded models removed.'
   );
-  await page
-    .getByRole('combobox', { name: 'OCR model' })
-    .selectOption('ppocr-v5-tamil');
+  await chooseModel(page, 'OCR model', 'ppocr-v5-tamil');
   await expect(modelStatus(page).getByRole('status')).toHaveText(
     'Ready offline'
   );
@@ -991,9 +1031,7 @@ test('benchmarks Tesseract against the same manually transcribed printed fixture
 }, testInfo) => {
   test.setTimeout(180_000);
   await page.goto('/ocr');
-  await page
-    .getByRole('combobox', { name: 'OCR model' })
-    .selectOption('tesseract-best-tamil');
+  await chooseModel(page, 'OCR model', 'tesseract-best-tamil');
   await manage(page).click();
   const setupStarted = Date.now();
   await page

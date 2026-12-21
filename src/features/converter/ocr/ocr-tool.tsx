@@ -2,11 +2,9 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
+import { ModelSelect } from '@/components/model-select';
 import { Button } from '@/components/ui/button';
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { inspectOcrAssets } from '@/features/converter/ocr/assets';
@@ -490,24 +488,18 @@ export default function OcrTool() {
               Tamil OCR
             </h1>
             <div className="flex min-w-0 items-center gap-2">
-              <NativeSelect
-                aria-label="OCR model"
+              <ModelSelect
+                label="OCR model"
                 value={modelId}
-                className="max-w-44"
+                className="min-h-11 max-w-44 min-w-0"
                 disabled={Boolean(task)}
-                onChange={(event) => changeModel(event.target.value)}
-              >
-                {ocrModels.map((model) => (
-                  <NativeSelectOption
-                    key={model.id}
-                    value={model.id}
-                    disabled={!model.available}
-                  >
-                    {model.label}
-                    {!model.available ? ' (Experimental)' : ''}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onChange={changeModel}
+                options={ocrModels.map((model) => ({
+                  value: model.id,
+                  label: model.label,
+                  disabled: !model.available,
+                }))}
+              />
               <OcrModelStatus
                 modelId={modelId}
                 modelStates={modelStates}
@@ -567,61 +559,60 @@ export default function OcrTool() {
             </Button>
           </div>
           {compareOpen && (
-            <div
-              className="flex flex-wrap items-center gap-2 rounded-lg border
-                p-2"
-            >
-              <span className="text-xs text-muted-foreground">
-                {getOcrModel(modelId).label}
-              </span>
-              <NativeSelect
-                aria-label="Compare with"
-                value={otherModel}
-                disabled={Boolean(task)}
-                onChange={(event) =>
-                  setCompareTarget(resolveOcrModelId(event.target.value))
-                }
-              >
-                {ocrModels
-                  .filter((model) => model.id !== modelId && model.available)
-                  .map((model) => (
-                    <NativeSelectOption key={model.id} value={model.id}>
-                      {model.label}
-                      {modelStates[model.id] === 'cached'
-                        ? ''
-                        : ' (Download first)'}
-                    </NativeSelectOption>
-                  ))}
-              </NativeSelect>
-              <Button
-                size="sm"
-                disabled={
-                  !image ||
-                  preparing ||
-                  Boolean(task) ||
-                  assets?.status !== 'cached' ||
-                  modelStates[otherModel] !== 'cached'
-                }
-                onClick={() => void compareModels()}
-              >
-                Run comparison
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={Boolean(task)}
-                onClick={() => {
-                  setCompareOpen(false);
-                  setComparison(null);
-                }}
-              >
-                Close
-              </Button>
-              <p className="w-full text-xs text-muted-foreground">
-                Both models must be installed. Compares the current image or PDF
-                page without replacing the output.
-              </p>
-            </div>
+            <Card size="sm" className="overflow-visible">
+              <CardContent className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {getOcrModel(modelId).label}
+                </span>
+                <ModelSelect
+                  label="Compare with"
+                  value={otherModel}
+                  className="min-h-10 max-w-full min-w-0"
+                  disabled={Boolean(task)}
+                  onChange={(value) =>
+                    setCompareTarget(resolveOcrModelId(value))
+                  }
+                  options={ocrModels
+                    .filter((model) => model.id !== modelId && model.available)
+                    .map((model) => ({
+                      value: model.id,
+                      label:
+                        model.label +
+                        (modelStates[model.id] === 'cached'
+                          ? ''
+                          : ' (Download first)'),
+                    }))}
+                />
+                <Button
+                  size="sm"
+                  disabled={
+                    !image ||
+                    preparing ||
+                    Boolean(task) ||
+                    assets?.status !== 'cached' ||
+                    modelStates[otherModel] !== 'cached'
+                  }
+                  onClick={() => void compareModels()}
+                >
+                  Run comparison
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={Boolean(task)}
+                  onClick={() => {
+                    setCompareOpen(false);
+                    setComparison(null);
+                  }}
+                >
+                  Close
+                </Button>
+                <p className="w-full text-xs text-muted-foreground">
+                  Both models must be installed. Compares the current image or
+                  PDF page without replacing the output.
+                </p>
+              </CardContent>
+            </Card>
           )}
         </header>
 
@@ -684,41 +675,45 @@ export default function OcrTool() {
         {comparison && (
           <section
             aria-label="OCR comparison"
-            className="grid gap-3 rounded-lg border p-3 md:grid-cols-2"
+            className="grid min-w-0 gap-3 md:grid-cols-2"
           >
             {comparison.map((result) => (
-              <div key={result.id} className="grid gap-2">
-                <h2 className="text-sm font-medium">
-                  {getOcrModel(result.id).label}
-                </h2>
-                <Textarea
-                  aria-label={getOcrModel(result.id).label + ' comparison'}
-                  value={result.text}
-                  rows={6}
-                  onChange={(event) =>
-                    setComparison(
-                      (previous) =>
-                        previous?.map((entry) =>
-                          entry.id === result.id
-                            ? { ...entry, text: event.target.value }
-                            : entry
-                        ) ?? null
-                    )
-                  }
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setRaw(result.raw);
-                    setText(result.text);
-                    setComparison(null);
-                    setNotice('Selected comparison result.');
-                  }}
-                >
-                  Use {getOcrModel(result.id).label} result
-                </Button>
-              </div>
+              <Card key={result.id} size="sm" className="min-w-0">
+                <CardHeader>
+                  <CardTitle>
+                    <h2>{getOcrModel(result.id).label}</h2>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-2">
+                  <Textarea
+                    aria-label={getOcrModel(result.id).label + ' comparison'}
+                    value={result.text}
+                    rows={6}
+                    onChange={(event) =>
+                      setComparison(
+                        (previous) =>
+                          previous?.map((entry) =>
+                            entry.id === result.id
+                              ? { ...entry, text: event.target.value }
+                              : entry
+                          ) ?? null
+                      )
+                    }
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRaw(result.raw);
+                      setText(result.text);
+                      setComparison(null);
+                      setNotice('Selected comparison result.');
+                    }}
+                  >
+                    Use {getOcrModel(result.id).label} result
+                  </Button>
+                </CardContent>
+              </Card>
             ))}
           </section>
         )}
