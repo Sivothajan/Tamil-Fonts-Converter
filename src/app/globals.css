@@ -102,6 +102,11 @@
     scroll-padding-top: 4.5rem;
   }
 
+  /* The streamed loading shell can be much shorter than the resolved page.
+     Keep the footer's space but do not paint it until that page is ready. */
+  main[aria-busy='true'] ~ footer {
+    visibility: hidden;
+  }
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }

@@ -549,6 +549,30 @@ test('cancels a first download, recovers from an invalid cached model and reject
   ).toHaveValue(mixed);
 });
 
+test('does not paint the footer while the server loading shell is showing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.route('**/ocr', async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const end = html.indexOf('</footer>');
+    expect(end).toBeGreaterThan(0);
+    const shell = html
+      .slice(0, end + '</footer>'.length)
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+    await route.fulfill({ response, body: shell + '</body></html>' });
+  });
+  await page.goto('/ocr');
+  await expect(page.locator('main[aria-busy="true"]')).toBeVisible();
+  await expect(
+    page.getByRole('contentinfo', { includeHidden: true })
+  ).toBeHidden();
+  await page.unroute('**/ocr');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tamil OCR' })).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toBeVisible();
+});
 test('keeps the workspace stable and fits shorter desktop viewports', async ({
   page,
   browserName,
