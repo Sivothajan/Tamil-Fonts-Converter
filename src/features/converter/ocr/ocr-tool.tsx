@@ -19,6 +19,7 @@ import { hasOcrShell, prepareOcrShell } from '@/features/converter/ocr/offline';
 import type { OcrProgress, Rotation } from '@/features/converter/ocr/types';
 import { useOcrDocument } from '@/features/converter/ocr/use-ocr-document';
 
+import { handwritingAssets } from './manifest';
 import {
   defaultOcrModelId,
   type OcrModelId,
@@ -34,7 +35,9 @@ async function checkModels(id: OcrModelId = defaultOcrModelId) {
   return (
     id === 'tesseract-best-tamil'
       ? inspectTesseractAssets()
-      : inspectOcrAssets()
+      : inspectOcrAssets(
+          id === 'tamil-handwritten' ? handwritingAssets : undefined
+        )
   ).catch(() => ({
     status: 'missing' as const,
     bytes: 0,
@@ -72,7 +75,7 @@ export default function OcrTool() {
     () =>
       modelId === 'tesseract-best-tamil'
         ? new TesseractClient()
-        : new OcrClient(),
+        : new OcrClient(modelId === 'tamil-handwritten'),
     [modelId]
   );
   useEffect(() => {

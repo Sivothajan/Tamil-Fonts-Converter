@@ -1,4 +1,9 @@
-import { ocrAssets, ocrDownloadBytes } from './manifest';
+import {
+  handwritingAssets,
+  handwritingDownloadBytes,
+  ocrAssets,
+  ocrDownloadBytes,
+} from './manifest';
 import { tesseractAssets, tesseractDownloadBytes } from './tesseract-assets';
 
 export const defaultOcrModelId = 'ppocr-v5-tamil';
@@ -28,14 +33,14 @@ export const ocrModels = [
   },
   {
     id: 'tamil-handwritten',
-    label: 'Tamil Handwritten OCR',
+    label: 'Pleias Handwriting (Experimental)',
     language: 'Tamil',
     license: 'MIT',
     printed: false,
     handwritten: true,
-    available: false,
-    bytes: 670_000_000,
-    cache: 'tfc-tamil-handwritten-v1',
+    available: true,
+    bytes: handwritingDownloadBytes,
+    cache: handwritingAssets.cache,
   },
 ] as const;
 

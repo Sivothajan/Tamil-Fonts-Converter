@@ -46,7 +46,7 @@ export type OcrImage =
   | { source: OcrPixels; detection: OcrPixels; decodeMs: number };
 
 export type OcrRequest =
-  | { action: 'initialize'; provider: ExecutionProvider }
+  | { action: 'initialize'; provider: ExecutionProvider; handwriting?: boolean }
   | ({ action: 'recognize' } & OcrImage);
 
 export type OcrResponse =

@@ -886,3 +886,43 @@ test('Tesseract can install, extract Tamil locally, and reopen offline independe
     page.getByRole('textbox', { name: 'Extracted text' })
   ).toHaveValue(/தமிழ்\u200c? Tamil 2026/, { timeout: 30_000 });
 });
+
+test('experimental handwriting recognizes the publisher sample locally', async ({
+  page,
+  context,
+}) => {
+  const sample = process.env.TFC_HANDWRITING_SAMPLE;
+  test.skip(
+    !sample,
+    'Supply the locally downloaded publisher sample; not redistributed with fixtures.'
+  );
+  test.setTimeout(120_000);
+  await page.goto('/ocr');
+  await page
+    .getByRole('combobox', { name: 'OCR model' })
+    .selectOption('tamil-handwritten');
+  await manage(page).click();
+  await page
+    .getByRole('button', { name: 'Download OCR files', exact: true })
+    .click();
+  await expect(modelStatus(page).getByRole('status')).toHaveText(
+    'Ready offline',
+    { timeout: 55_000 }
+  );
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Choose an image or PDF').setInputFiles(sample!);
+  await page.getByRole('button', { name: 'Extract text' }).click();
+  await expect(
+    page.getByRole('textbox', { name: 'Extracted text' })
+  ).toHaveValue('செகுவேரா', { timeout: 30_000 });
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'OCR model' })).toHaveValue(
+    'tamil-handwritten'
+  );
+  await page.getByLabel('Choose an image or PDF').setInputFiles(sample!);
+  await page.getByRole('button', { name: 'Extract text' }).click();
+  await expect(
+    page.getByRole('textbox', { name: 'Extracted text' })
+  ).toHaveValue('செகுவேரா', { timeout: 30_000 });
+});

@@ -16,18 +16,14 @@ import {
 } from '@/components/ui/tooltip';
 import type { inspectOcrAssets } from '@/features/converter/ocr/assets';
 import {
+  handwritingAssets,
   ocrAssets,
   pdfRuntimeVersion,
 } from '@/features/converter/ocr/manifest';
 import { formatOcrBytes } from '@/features/converter/ocr/ocr-source-panel';
 import type { OcrProgress } from '@/features/converter/ocr/types';
 
-import {
-  defaultOcrModelId,
-  getOcrModel,
-  type OcrModelId,
-  ocrModels,
-} from './providers';
+import { getOcrModel, type OcrModelId, ocrModels } from './providers';
 import { tesseractAssets } from './tesseract-assets';
 
 export function isAssetProgress(progress: OcrProgress | null) {
@@ -87,8 +83,12 @@ export function OcrModelStatus({
 }) {
   const model = getOcrModel(modelId);
   const modelFiles =
-    modelId === defaultOcrModelId
-      ? Object.entries(ocrAssets.files).map(([key, asset]) => ({
+    modelId !== 'tesseract-best-tamil'
+      ? Object.entries(
+          modelId === 'tamil-handwritten'
+            ? handwritingAssets.files
+            : ocrAssets.files
+        ).map(([key, asset]) => ({
           ...asset,
           label: assetNames[key as keyof typeof assetNames],
         }))
@@ -344,7 +344,7 @@ export function OcrModelStatus({
                   Runtime versions
                 </dt>
                 <dd>
-                  {modelId === defaultOcrModelId
+                  {modelId !== 'tesseract-best-tamil'
                     ? 'ONNX ' + ocrAssets.runtimeVersion
                     : 'Tesseract.js 7.0.0'}{' '}
                   · PDF.js {pdfRuntimeVersion}

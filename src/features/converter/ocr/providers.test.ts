@@ -13,9 +13,9 @@ test('PaddleOCR remains the default and retains its existing cache', () => {
   expect(getOcrModel(defaultOcrModelId).cache).toBe(ocrAssets.cache);
 });
 
-test('model selection ignores invalid and unavailable saved models', () => {
+test('model selection ignores invalid saved models and restores known models', () => {
   expect(resolveOcrModelId('unknown')).toBe(defaultOcrModelId);
-  expect(resolveOcrModelId('tamil-handwritten')).toBe(defaultOcrModelId);
+  expect(resolveOcrModelId('tamil-handwritten')).toBe('tamil-handwritten');
 });
 
 test('each registered model has distinct identity and cache', () => {
