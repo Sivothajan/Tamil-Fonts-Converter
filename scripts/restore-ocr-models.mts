@@ -66,7 +66,9 @@ for (const asset of hwFiles) {
     };
     if (!Array.isArray(vocab.hw_world))
       throw new Error('Missing handwriting vocabulary.');
-    bytes = new TextEncoder().encode(JSON.stringify(vocab.hw_world)).buffer;
+    bytes = new TextEncoder().encode(
+      JSON.stringify(vocab.hw_world, null, 2) + '\n'
+    ).buffer;
   }
   if (!(await matchesOcrAsset(bytes, asset)))
     throw new Error('Handwriting asset integrity check failed.');

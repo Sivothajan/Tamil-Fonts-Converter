@@ -52,6 +52,8 @@ const assetNames = {
 
 export function OcrModelStatus({
   modelId,
+  modelStates,
+  onChoose,
   assets,
   shell,
   engine,
@@ -67,6 +69,8 @@ export function OcrModelStatus({
   onRemove,
 }: {
   modelId: OcrModelId;
+  modelStates: Partial<Record<OcrModelId, 'cached' | 'missing' | 'incomplete'>>;
+  onChoose: (value: OcrModelId) => void;
   assets: Awaited<ReturnType<typeof inspectOcrAssets>> | null;
   shell: boolean;
   engine: boolean;
@@ -295,11 +299,28 @@ export function OcrModelStatus({
             {ocrModels
               .filter((entry) => entry.id !== modelId)
               .map((entry) => (
-                <p key={entry.id} className="mt-1">
-                  {entry.label} ·{' '}
-                  {entry.available ? 'Select to manage' : 'Not available yet'}
-                  {entry.bytes ? ' · ' + formatOcrBytes(entry.bytes) : ''}
-                </p>
+                <div
+                  key={entry.id}
+                  className="mt-1 flex items-center justify-between gap-1"
+                >
+                  <p>
+                    {entry.label} ·{' '}
+                    {modelStates[entry.id] === 'cached'
+                      ? 'Installed'
+                      : modelStates[entry.id] === 'incomplete'
+                        ? 'Incomplete'
+                        : 'Not downloaded'}
+                    {entry.bytes ? ' · ' + formatOcrBytes(entry.bytes) : ''}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy || !entry.available}
+                    onClick={() => onChoose(entry.id)}
+                  >
+                    Manage
+                  </Button>
+                </div>
               ))}
           </div>
           <details className="border-t pt-1 text-xs">

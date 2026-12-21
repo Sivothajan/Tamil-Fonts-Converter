@@ -67,9 +67,9 @@ export const handwritingAssets = {
       source:
         'https://huggingface.co/PleIAs/Pleias-OCR-Extended/resolve/17a2c610f7c02637e6dddf279b23a0af6ad4d051/onnx/vocabs.json',
       license: 'MIT',
-      bytes: 19119,
+      bytes: 28838,
       sha256:
-        'c257ad80a40f7c1cbdadf9079240d2f7c0ad2a236446eaeb12a32eea16e6390c',
+        '7cd8bb90ffe471a1f9e1694bffbc49dfe401ceed237878a06cc7cfa1672fc746',
     },
     recognition: {
       path: '/ocr-models/pleias-hw-world-1/recognition.onnx',

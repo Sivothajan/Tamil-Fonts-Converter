@@ -926,3 +926,160 @@ test('experimental handwriting recognizes the publisher sample locally', async (
     page.getByRole('textbox', { name: 'Extracted text' })
   ).toHaveValue('செகுவேரா', { timeout: 30_000 });
 });
+
+test('comparison of installed models preserves existing edits until selected', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto('/ocr');
+  await manage(page).click();
+  await page
+    .getByRole('button', { name: 'Download OCR files', exact: true })
+    .click();
+  await expect(modelStatus(page).getByRole('status')).toHaveText(
+    'Ready offline',
+    { timeout: 50_000 }
+  );
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('combobox', { name: 'OCR model' })
+    .selectOption('tesseract-best-tamil');
+  await manage(page).click();
+  await page
+    .getByRole('button', { name: 'Download OCR files', exact: true })
+    .click();
+  await expect(modelStatus(page).getByRole('status')).toHaveText(
+    'Ready offline',
+    { timeout: 50_000 }
+  );
+  await page.keyboard.press('Escape');
+  await page
+    .getByLabel('Choose an image or PDF')
+    .setInputFiles(path('mixed.png'));
+  const output = page.getByRole('textbox', { name: 'Extracted text' });
+  await output.fill('Keep my edits');
+  await page
+    .getByRole('button', { name: 'Compare models', exact: true })
+    .click();
+  await page
+    .getByRole('combobox', { name: 'Compare with' })
+    .selectOption('ppocr-v5-tamil');
+  await page.getByRole('button', { name: 'Run comparison' }).click();
+  await expect(
+    page.getByRole('textbox', { name: 'PaddleOCR v5 comparison' })
+  ).toHaveValue(mixed, { timeout: 30_000 });
+  await expect(output).toHaveValue('Keep my edits');
+  await page.getByRole('button', { name: 'Use PaddleOCR v5 result' }).click();
+  await expect(output).toHaveValue(mixed);
+  await manage(page).click();
+  await page.getByRole('button', { name: 'Remove downloaded models' }).click();
+  await page.getByRole('button', { name: 'Remove files' }).click();
+  await expect(modelStatus(page).getByRole('status')).toContainText(
+    'Downloaded models removed.'
+  );
+  await page
+    .getByRole('combobox', { name: 'OCR model' })
+    .selectOption('ppocr-v5-tamil');
+  await expect(modelStatus(page).getByRole('status')).toHaveText(
+    'Ready offline'
+  );
+  await expect(output).toHaveValue(mixed);
+});
+
+test('benchmarks Tesseract against the same manually transcribed printed fixtures', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  await page.goto('/ocr');
+  await page
+    .getByRole('combobox', { name: 'OCR model' })
+    .selectOption('tesseract-best-tamil');
+  await manage(page).click();
+  const setupStarted = Date.now();
+  await page
+    .getByRole('button', { name: 'Download OCR files', exact: true })
+    .click();
+  await expect(modelStatus(page).getByRole('status')).toHaveText(
+    'Ready offline',
+    { timeout: 60_000 }
+  );
+  const setupMs = Date.now() - setupStarted;
+  await page.keyboard.press('Escape');
+  const samples: {
+    name: string;
+    kind: string;
+    text: string;
+    expected: string;
+    elapsedMs: number;
+    characters: number;
+    charErrors: number;
+    words: number;
+    wordErrors: number;
+    exact: boolean;
+  }[] = [];
+  for (const fixture of fixtures) {
+    await page
+      .getByLabel('Choose an image or PDF')
+      .setInputFiles(path(fixture.name));
+    await expect(
+      page.getByRole('img', { name: 'Selected image preview' })
+    ).toBeVisible();
+    if (fixture.rotation)
+      await page.getByRole('button', { name: /Rotate 90/ }).click();
+    const start = Date.now();
+    await page.getByRole('button', { name: 'Extract text' }).click();
+    await expect(sourceStatus(page)).toHaveText(
+      /Read \d+ text regions?|No text found/,
+      { timeout: 30_000 }
+    );
+    const status = await sourceStatus(page).textContent();
+    const actual = status?.includes('No text found')
+      ? ''
+      : await page
+          .getByRole('textbox', { name: 'Extracted text' })
+          .inputValue();
+    const chars = (s: string) => [
+      ...s.normalize('NFC').replace(/\s+/g, ' ').trim(),
+    ];
+    const words = (s: string) => s.trim().split(/\s+/).filter(Boolean);
+    const expectedChars = chars(fixture.expected),
+      expectedWords = words(fixture.expected);
+    samples.push({
+      name: fixture.name,
+      kind: fixture.kind,
+      text: actual,
+      expected: fixture.expected,
+      elapsedMs: Date.now() - start,
+      characters: expectedChars.length,
+      charErrors: distance(expectedChars, chars(actual)),
+      words: expectedWords.length,
+      wordErrors: distance(expectedWords, words(actual)),
+      exact: actual === fixture.expected,
+    });
+  }
+  const summary = (rows: typeof samples) => ({
+    cer:
+      rows.reduce((n, row) => n + row.charErrors, 0) /
+      rows.reduce((n, row) => n + row.characters, 0),
+    wer:
+      rows.reduce((n, row) => n + row.wordErrors, 0) /
+      rows.reduce((n, row) => n + row.words, 0),
+    exact: rows.filter((row) => row.exact).length,
+    count: rows.length,
+  });
+  const report = {
+    setupMs,
+    total: summary(samples),
+    tamil: summary(samples.filter((s) => s.kind === 'Tamil')),
+    mixed: summary(samples.filter((s) => s.kind === 'Mixed')),
+    samples,
+  };
+  process.stdout.write(JSON.stringify(report) + '\n');
+  await testInfo.attach('tesseract-benchmark', {
+    contentType: 'application/json',
+    body: JSON.stringify(report, null, 2),
+  });
+  expect(samples.some((sample) => sample.text.includes('Tamil 2026'))).toBe(
+    true
+  );
+});
