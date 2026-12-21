@@ -1,7 +1,11 @@
 'use client';
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
+import { ModelSelect } from '@/components/model-select';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { inspectOcrAssets } from '@/features/converter/ocr/assets';
 import { OcrClient } from '@/features/converter/ocr/client';
@@ -15,10 +19,33 @@ import { hasOcrShell, prepareOcrShell } from '@/features/converter/ocr/offline';
 import type { OcrProgress, Rotation } from '@/features/converter/ocr/types';
 import { useOcrDocument } from '@/features/converter/ocr/use-ocr-document';
 
-type Task = 'download' | 'ocr' | 'pdf' | 'remove';
+import { handwritingAssets } from './manifest';
+import {
+  defaultOcrModelId,
+  getOcrModel,
+  type OcrModelId,
+  ocrModels,
+  resolveOcrModelId,
+} from './providers';
+import { inspectTesseractAssets } from './tesseract-assets';
+import { TesseractClient } from './tesseract-client';
 
-async function checkModels() {
-  return inspectOcrAssets().catch(() => ({
+type Task = 'download' | 'ocr' | 'pdf' | 'remove' | 'compare';
+function createClient(id: OcrModelId) {
+  return id === 'tesseract-best-tamil'
+    ? new TesseractClient()
+    : new OcrClient(id === 'tamil-handwritten');
+}
+type CompareResult = { id: OcrModelId; raw: string; text: string };
+
+async function checkModels(id: OcrModelId = defaultOcrModelId) {
+  return (
+    id === 'tesseract-best-tamil'
+      ? inspectTesseractAssets()
+      : inspectOcrAssets(
+          id === 'tamil-handwritten' ? handwritingAssets : undefined
+        )
+  ).catch(() => ({
     status: 'missing' as const,
     bytes: 0,
   }));
@@ -50,7 +77,22 @@ function progressLabel(progress: OcrProgress | null) {
 }
 
 export default function OcrTool() {
-  const [client] = useState(() => new OcrClient());
+  const [modelId, setModelId] = useState<OcrModelId>(defaultOcrModelId);
+  const client = useMemo(() => createClient(modelId), [modelId]);
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        setModelId(resolveOcrModelId(localStorage.getItem('tfc-ocr-model')));
+      } catch {
+        /* storage unavailable */
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const source = useOcrDocument();
   const { image, preparing, documentError } = source;
   const [rotation, setRotation] = useState<Rotation>(0);
@@ -74,33 +116,81 @@ export default function OcrTool() {
   const [engine, setEngine] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const operationVersion = useRef(0);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareTarget, setCompareTarget] = useState<OcrModelId>(
+    'tesseract-best-tamil'
+  );
+  const [comparison, setComparison] = useState<CompareResult[] | null>(null);
+  const [modelStates, setModelStates] = useState<
+    Partial<Record<OcrModelId, 'cached' | 'missing' | 'incomplete'>>
+  >({});
+  const compareClient = useRef<ReturnType<typeof createClient> | null>(null);
+  const otherModel =
+    compareTarget === modelId
+      ? modelId === defaultOcrModelId
+        ? 'tesseract-best-tamil'
+        : defaultOcrModelId
+      : compareTarget;
+  async function refreshModelStates() {
+    const items = await Promise.all(
+      ocrModels
+        .filter((model) => model.available)
+        .map(
+          async (model) =>
+            [model.id, (await checkModels(model.id)).status] as const
+        )
+    );
+    setModelStates(Object.fromEntries(items));
+  }
+  function changeModel(value: unknown) {
+    const next = resolveOcrModelId(value);
+    if (next === modelId || operation.current) return;
+    operationVersion.current++;
+    setAssets(null);
+    setEngine(false);
+    setModelError('');
+    setModelMessage('');
+    setModelId(next);
+    try {
+      localStorage.setItem('tfc-ocr-model', next);
+    } catch {
+      /* storage unavailable */
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
-    void Promise.all([checkModels(), hasOcrShell().catch(() => false)]).then(
-      ([files, saved]) => {
-        if (controller.signal.aborted || operation.current) return;
-        setAssets(files);
-        setShell(saved);
-      }
-    );
+    void Promise.all([
+      checkModels(modelId),
+      hasOcrShell().catch(() => false),
+    ]).then(([files, saved]) => {
+      if (controller.signal.aborted || operation.current) return;
+      setAssets(files);
+      setShell(saved);
+    });
     return () => {
       controller.abort();
       operation.current?.abort();
       operation.current = null;
       client.dispose();
+      compareClient.current?.dispose();
     };
-  }, [client]);
+  }, [client, modelId]);
 
   async function chooseInput(file: File) {
-    if (task === 'ocr' || task === 'pdf' || preparing) return;
+    if (task === 'ocr' || task === 'pdf' || task === 'compare' || preparing)
+      return;
     setError('');
     setNotice('');
-    if (await source.chooseFile(file)) setRotation(0);
+    if (await source.chooseFile(file)) {
+      setRotation(0);
+      setComparison(null);
+    }
   }
 
   const pasteImage = useEffectEvent((event: ClipboardEvent) => {
-    if (task === 'ocr' || task === 'pdf' || preparing) return;
+    if (task === 'ocr' || task === 'pdf' || task === 'compare' || preparing)
+      return;
     const clipboard = event.clipboardData;
     const file =
       Array.from(clipboard?.files ?? []).find(({ type }) =>
@@ -207,7 +297,7 @@ export default function OcrTool() {
       if (assets.status !== 'cached')
         void navigator.storage?.persist?.().catch(() => false);
       if (action === 'download' && engine) {
-        const currentAssets = await checkModels();
+        const currentAssets = await checkModels(modelId);
         signal.throwIfAborted();
         if (currentAssets.status !== 'cached') {
           client.dispose();
@@ -223,7 +313,7 @@ export default function OcrTool() {
       setEngine(true);
 
       if (action === 'download') {
-        const files = await checkModels();
+        const files = await checkModels(modelId);
         signal.throwIfAborted();
         setAssets(files);
         if (files.status !== 'cached')
@@ -264,7 +354,7 @@ export default function OcrTool() {
         if (!modelAction) setError(message);
       }
     } finally {
-      const files = await checkModels();
+      const files = await checkModels(modelId);
       if (operation.current === controller) {
         operation.current = null;
         setAssets(files);
@@ -283,20 +373,84 @@ export default function OcrTool() {
     }
   }
 
+  async function compareModels() {
+    if (!image || preparing || operation.current || otherModel === modelId)
+      return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    operation.current = controller;
+    setTask('compare');
+    setComparison(null);
+    setError('');
+    setNotice('');
+    setProgress({ stage: 'prepare' });
+    try {
+      const ready = await Promise.all([
+        checkModels(modelId),
+        checkModels(otherModel),
+      ]);
+      signal.throwIfAborted();
+      if (!ready.every((status) => status.status === 'cached'))
+        throw new Error('Download both models before comparing.');
+      client.dispose();
+      setEngine(false);
+      const results: CompareResult[] = [];
+      for (const id of [modelId, otherModel]) {
+        signal.throwIfAborted();
+        const current = createClient(id);
+        compareClient.current = current;
+        setProgress({ stage: 'initialize' });
+        try {
+          const report = (update: OcrProgress) => {
+            if (!signal.aborted) setProgress(update);
+          };
+          await current.initialize(report);
+          signal.throwIfAborted();
+          const result = await current.recognize(image.blob, rotation, report);
+          signal.throwIfAborted();
+          results.push({ id, raw: result.text, text: result.text });
+        } finally {
+          current.dispose();
+          if (compareClient.current === current) compareClient.current = null;
+        }
+      }
+      signal.throwIfAborted();
+      setComparison(results);
+      setNotice(
+        'Comparison ready. Choose a result or keep your current edits.'
+      );
+    } catch (failure) {
+      if (!signal.aborted)
+        setError(
+          failure instanceof Error ? failure.message : 'Comparison failed.'
+        );
+    } finally {
+      if (operation.current === controller) {
+        operation.current = null;
+        setTask(null);
+        setProgress(null);
+        setCancelling(false);
+        if (signal.aborted) setNotice('Comparison cancelled.');
+      }
+    }
+  }
+
   function cancel() {
     if (!operation.current || operation.current.signal.aborted) return;
     operation.current.abort();
     setCancelling(true);
     setEngine(false);
     client.cancel();
+    compareClient.current?.cancel();
   }
 
-  const extracting = task === 'ocr' || task === 'pdf';
+  const extracting = task === 'ocr' || task === 'pdf' || task === 'compare';
   const assetProgress = isAssetProgress(progress);
   const modelSetup =
     task === 'download' ||
     task === 'remove' ||
     (extracting &&
+      task !== 'compare' &&
       !pdfProgress &&
       (!progress ||
         ['prepare', 'download', 'verify', 'cache', 'initialize'].includes(
@@ -333,52 +487,144 @@ export default function OcrTool() {
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               Tamil OCR
             </h1>
-            <OcrModelStatus
-              assets={assets}
-              shell={shell}
-              engine={engine}
-              stageType={
-                modelSetup
-                  ? cancelling
-                    ? 'cancel'
-                    : task === 'remove'
-                      ? 'remove'
-                      : (progress?.stage ?? 'prepare')
-                  : undefined
-              }
-              progress={assetProgress}
-              message={modelMessage}
-              error={modelError}
-              busy={Boolean(task)}
-              canCancel={
-                (task === 'download' || (extracting && modelSetup)) &&
-                !cancelling
-              }
-              onInspect={async () => {
-                if (operation.current) return;
-                const version = operationVersion.current;
-                const [files, saved] = await Promise.all([
-                  checkModels(),
-                  hasOcrShell().catch(() => false),
-                ]);
-                if (version !== operationVersion.current) return;
-                setAssets(files);
-                setShell(saved);
-              }}
-              onDownload={() => void start('download')}
-              onCancel={cancel}
-              onRemove={() => void start('remove')}
-            />
+            <div className="flex min-w-0 items-center gap-2">
+              <ModelSelect
+                label="OCR model"
+                value={modelId}
+                className="min-h-11 max-w-44 min-w-0"
+                disabled={Boolean(task)}
+                onChange={changeModel}
+                options={ocrModels.map((model) => ({
+                  value: model.id,
+                  label: model.label,
+                  disabled: !model.available,
+                }))}
+              />
+              <OcrModelStatus
+                modelId={modelId}
+                modelStates={modelStates}
+                onChoose={changeModel}
+                assets={assets}
+                shell={shell}
+                engine={engine}
+                stageType={
+                  modelSetup
+                    ? cancelling
+                      ? 'cancel'
+                      : task === 'remove'
+                        ? 'remove'
+                        : (progress?.stage ?? 'prepare')
+                    : undefined
+                }
+                progress={assetProgress}
+                message={modelMessage}
+                error={modelError}
+                busy={Boolean(task)}
+                canCancel={
+                  (task === 'download' || (extracting && modelSetup)) &&
+                  !cancelling
+                }
+                onInspect={async () => {
+                  if (operation.current) return;
+                  void refreshModelStates();
+                  const version = operationVersion.current;
+                  const [files, saved] = await Promise.all([
+                    checkModels(modelId),
+                    hasOcrShell().catch(() => false),
+                  ]);
+                  if (version !== operationVersion.current) return;
+                  setAssets(files);
+                  setShell(saved);
+                }}
+                onDownload={() => void start('download')}
+                onCancel={cancel}
+                onRemove={() => void start('remove')}
+              />
+            </div>
           </div>
-          <p className="min-h-12 text-muted-foreground sm:min-h-6">
-            Extract editable Tamil and English from images and scanned PDFs.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground">
+              Extract editable Tamil and English from images and scanned PDFs.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={Boolean(task)}
+              onClick={() => {
+                setCompareOpen(!compareOpen);
+                if (!compareOpen) void refreshModelStates();
+              }}
+            >
+              Compare models
+            </Button>
+          </div>
+          {compareOpen && (
+            <Card size="sm" className="overflow-visible">
+              <CardContent className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground">
+                  {getOcrModel(modelId).label}
+                </span>
+                <ModelSelect
+                  label="Compare with"
+                  value={otherModel}
+                  className="min-h-10 max-w-full min-w-0"
+                  disabled={Boolean(task)}
+                  onChange={(value) =>
+                    setCompareTarget(resolveOcrModelId(value))
+                  }
+                  options={ocrModels
+                    .filter((model) => model.id !== modelId && model.available)
+                    .map((model) => ({
+                      value: model.id,
+                      label:
+                        model.label +
+                        (modelStates[model.id] === 'cached'
+                          ? ''
+                          : ' (Download first)'),
+                    }))}
+                />
+                <Button
+                  size="sm"
+                  disabled={
+                    !image ||
+                    preparing ||
+                    Boolean(task) ||
+                    assets?.status !== 'cached' ||
+                    modelStates[otherModel] !== 'cached'
+                  }
+                  onClick={() => void compareModels()}
+                >
+                  Run comparison
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={Boolean(task)}
+                  onClick={() => {
+                    setCompareOpen(false);
+                    setComparison(null);
+                  }}
+                >
+                  Close
+                </Button>
+                <p className="w-full text-xs text-muted-foreground">
+                  Both models must be installed. Compares the current image or
+                  PDF page without replacing the output.
+                </p>
+              </CardContent>
+            </Card>
+          )}
         </header>
 
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
           <OcrSourcePanel
             image={image}
-            canExtract={Boolean(assets && !task && !preparing)}
+            canExtract={Boolean(
+              assets &&
+              !task &&
+              !preparing &&
+              (modelId === defaultOcrModelId || assets.status === 'cached')
+            )}
             busy={extracting || preparing}
             canCancel={preparing || (!cancelling && extracting)}
             rotation={rotation}
@@ -391,11 +637,18 @@ export default function OcrTool() {
             onPage={async (page) => {
               setNotice('');
               setError('');
-              if (await source.selectPage(page)) setRotation(0);
+              if (await source.selectPage(page)) {
+                setRotation(0);
+                setComparison(null);
+              }
             }}
-            onRotate={() => setRotation(((rotation + 90) % 360) as Rotation)}
+            onRotate={() => {
+              setRotation(((rotation + 90) % 360) as Rotation);
+              setComparison(null);
+            }}
             onRemove={() => {
               source.clearDocument();
+              setComparison(null);
               setRotation(0);
               setError('');
               setNotice('Source removed.');
@@ -419,6 +672,51 @@ export default function OcrTool() {
           />
         </div>
 
+        {comparison && (
+          <section
+            aria-label="OCR comparison"
+            className="grid min-w-0 gap-3 md:grid-cols-2"
+          >
+            {comparison.map((result) => (
+              <Card key={result.id} size="sm" className="min-w-0">
+                <CardHeader>
+                  <CardTitle>
+                    <h2>{getOcrModel(result.id).label}</h2>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="grid gap-2">
+                  <Textarea
+                    aria-label={getOcrModel(result.id).label + ' comparison'}
+                    value={result.text}
+                    rows={6}
+                    onChange={(event) =>
+                      setComparison(
+                        (previous) =>
+                          previous?.map((entry) =>
+                            entry.id === result.id
+                              ? { ...entry, text: event.target.value }
+                              : entry
+                          ) ?? null
+                      )
+                    }
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setRaw(result.raw);
+                      setText(result.text);
+                      setComparison(null);
+                      setNotice('Selected comparison result.');
+                    }}
+                  >
+                    Use {getOcrModel(result.id).label} result
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+        )}
         <p className="text-xs text-muted-foreground">
           Images, PDFs, and text are processed on this device.
         </p>

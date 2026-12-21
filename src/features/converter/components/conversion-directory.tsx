@@ -31,9 +31,10 @@ export default function ConversionDirectory({
 
   return (
     <main
-      className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6 sm:py-6"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:px-6
+        sm:py-6"
     >
-      <header className="space-y-3">
+      <header className="flex flex-col gap-3">
         <EncodingBreadcrumb current={fontName} />
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {fontName} font converters

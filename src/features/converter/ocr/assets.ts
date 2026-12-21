@@ -1,4 +1,7 @@
-import { ocrAssets, ocrDownloadBytes } from '@/features/converter/ocr/manifest';
+import {
+  type OcrAssetPack,
+  ocrAssets,
+} from '@/features/converter/ocr/manifest';
 import type { OcrProgress } from '@/features/converter/ocr/types';
 
 type Asset = { path: string; bytes: number; sha256: string };
@@ -50,16 +53,21 @@ async function downloadAsset(asset: Asset, onBytes: (loaded: number) => void) {
 }
 
 export async function loadOcrAssets(
-  onProgress: (progress: OcrProgress) => void
+  onProgress: (progress: OcrProgress) => void,
+  pack: OcrAssetPack = ocrAssets
 ) {
-  const cache = await caches.open(ocrAssets.cache).catch(() => undefined);
+  const ocrDownloadBytes = Object.values(pack.files).reduce(
+    (total, file) => total + file.bytes,
+    0
+  );
+  const cache = await caches.open(pack.cache).catch(() => undefined);
   const output = new Map<keyof typeof ocrAssets.files, ArrayBuffer>();
   let loaded = 0;
   let downloaded = 0;
   for (const key of Object.keys(
-    ocrAssets.files
+    pack.files
   ) as (keyof typeof ocrAssets.files)[]) {
-    const asset = ocrAssets.files[key];
+    const asset = pack.files[key];
     const name = asset.path.split('/').at(-1)!;
     const report = (
       stage: 'download' | 'verify' | 'cache',
@@ -128,17 +136,23 @@ export async function loadOcrAssets(
 
 export type OcrAssetStatus = 'missing' | 'incomplete' | 'cached';
 
-export async function inspectOcrAssets(): Promise<{
+export async function inspectOcrAssets(
+  pack: OcrAssetPack = ocrAssets
+): Promise<{
   status: OcrAssetStatus;
   bytes: number;
 }> {
-  if (typeof caches === 'undefined' || !(await caches.has(ocrAssets.cache))) {
+  const ocrDownloadBytes = Object.values(pack.files).reduce(
+    (total, file) => total + file.bytes,
+    0
+  );
+  if (typeof caches === 'undefined' || !(await caches.has(pack.cache))) {
     return { status: 'missing', bytes: 0 };
   }
-  const cache = await caches.open(ocrAssets.cache);
+  const cache = await caches.open(pack.cache);
   let bytes = 0;
   let hasEntries = false;
-  for (const asset of Object.values(ocrAssets.files)) {
+  for (const asset of Object.values(pack.files)) {
     const entry = await cache.match(asset.path);
     if (!entry) continue;
     hasEntries = true;

@@ -1,5 +1,7 @@
 import { cp, mkdir } from 'node:fs/promises';
 
+import corePackage from 'tesseract.js-core/package.json';
+
 import { matchesOcrAsset } from '@/features/converter/ocr/assets';
 import {
   ocrAssets,
@@ -62,3 +64,28 @@ const runtimeFiles = Array.from(
   .filter((name) => !name.includes('LICENSE') && name !== 'assets.json')
   .sort();
 await Bun.write(pdfOutput + 'assets.json', JSON.stringify(runtimeFiles));
+
+if (corePackage.version !== '7.0.0')
+  throw new Error('Unexpected Tesseract core version.');
+// Offline Tesseract: copy only the LSTM worker and compatible core variants.
+const tess = await import('../src/features/converter/ocr/tesseract-assets');
+await mkdir('public' + tess.tesseractAssets.runtimePath, { recursive: true });
+for (const asset of tess.tesseractAssets.runtime) {
+  const filename = asset.path.split('/').at(-1)!;
+  const source =
+    filename === 'worker.min.js'
+      ? 'node_modules/tesseract.js/dist/' + filename
+      : 'node_modules/tesseract.js-core/' + filename;
+  const data = await Bun.file(source).arrayBuffer();
+  if (!(await matchesOcrAsset(data, asset)))
+    throw new Error('Tesseract runtime integrity check failed: ' + filename);
+  await Bun.write('public' + asset.path, data);
+}
+await cp(
+  'node_modules/tesseract.js-core/LICENSE',
+  'public' + tess.tesseractAssets.runtimePath + '/LICENSE'
+);
+await cp(
+  'node_modules/tesseract.js/dist/worker.min.js.LICENSE.txt',
+  'public' + tess.tesseractAssets.runtimePath + '/worker.min.js.LICENSE.txt'
+);

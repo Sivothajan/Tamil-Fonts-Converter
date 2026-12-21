@@ -1,5 +1,8 @@
 import { decodeImage, detectionPixels } from '@/features/converter/ocr/image';
-import { ocrAssets } from '@/features/converter/ocr/manifest';
+import {
+  handwritingAssets,
+  ocrAssets,
+} from '@/features/converter/ocr/manifest';
 import type {
   ExecutionProvider,
   OcrImage,
@@ -21,13 +24,21 @@ export class OcrClient {
   #cancel?: () => void;
   #workerCanvas = true;
   #preparation?: AbortController;
+  #handwriting: boolean;
+  constructor(handwriting = false) {
+    this.#handwriting = handwriting;
+  }
 
   async removeModels() {
     this.dispose();
     if (typeof caches !== 'undefined') {
       await Promise.all(
         (await caches.keys())
-          .filter((key) => key.startsWith('tfc-ocr-models-'))
+          .filter(
+            (key) =>
+              key ===
+              (this.#handwriting ? handwritingAssets.cache : ocrAssets.cache)
+          )
           .map((key) => caches.delete(key))
       );
     }
@@ -38,7 +49,7 @@ export class OcrClient {
     provider: ExecutionProvider = 'wasm'
   ) {
     const response = await this.#request(
-      { action: 'initialize', provider },
+      { action: 'initialize', provider, handwriting: this.#handwriting },
       progress
     );
     if (response.type !== 'ready')

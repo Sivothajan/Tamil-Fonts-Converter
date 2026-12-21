@@ -6,3 +6,5 @@ src/features/converter/lib/vendor/translit.js
 public/lekhani/tamil/rerank.json
 public/ocr-runtime/
 public/ocr-offline.js
+test-results/
+playwright-report/

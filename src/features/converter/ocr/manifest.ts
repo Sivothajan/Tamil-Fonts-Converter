@@ -55,6 +55,45 @@ export const ocrAssets = {
   },
 } as const;
 
+export const handwritingAssets = {
+  ...ocrAssets,
+  version: 'pleias-hw-world-1',
+  cache: 'tfc-ocr-handwriting-pleias-world-1',
+  modelPath: '/ocr-models/pleias-hw-world-1/',
+  files: {
+    ...ocrAssets.files,
+    dictionary: {
+      path: '/ocr-models/pleias-hw-world-1/dictionary.json',
+      source:
+        'https://huggingface.co/PleIAs/Pleias-OCR-Extended/resolve/17a2c610f7c02637e6dddf279b23a0af6ad4d051/onnx/vocabs.json',
+      license: 'MIT',
+      bytes: 28838,
+      sha256:
+        '7cd8bb90ffe471a1f9e1694bffbc49dfe401ceed237878a06cc7cfa1672fc746',
+    },
+    recognition: {
+      path: '/ocr-models/pleias-hw-world-1/recognition.onnx',
+      source:
+        'https://huggingface.co/PleIAs/Pleias-OCR-Extended/resolve/17a2c610f7c02637e6dddf279b23a0af6ad4d051/onnx/rec_hw_world.onnx',
+      license: 'MIT',
+      bytes: 24132156,
+      sha256:
+        'd399d4e901fe41b422e4d221ad3f3d27e6b97f8860bec6b548ec0d96b083a458',
+    },
+  },
+} as const;
+
+export type OcrAssetPack = {
+  cache: string;
+  files: Record<
+    keyof typeof ocrAssets.files,
+    { path: string; bytes: number; sha256: string }
+  >;
+};
+export const handwritingDownloadBytes = Object.values(
+  handwritingAssets.files
+).reduce((total, file) => total + file.bytes, 0);
+
 export const ocrDownloadBytes = Object.values(ocrAssets.files).reduce(
   (total, file) => total + file.bytes,
   0

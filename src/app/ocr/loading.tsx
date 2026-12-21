@@ -13,7 +13,10 @@ export default function OcrLoading() {
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-3">
           <Skeleton className="h-8 w-36 sm:h-9" />
-          <Skeleton className="size-11" />
+          <div className="flex min-w-0 items-center gap-2">
+            <Skeleton className="h-11 w-32 max-w-full" />
+            <Skeleton className="size-11 shrink-0" />
+          </div>
         </div>
         <Skeleton className="min-h-12 w-fit max-w-full sm:min-h-6">
           <span className="invisible">

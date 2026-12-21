@@ -42,6 +42,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     '.agents/**',
     '.cache/**',
+    'test-results/**',
+    'playwright-report/**',
     '.next/**',
     'out/**',
     'build/**',

@@ -8,6 +8,7 @@ import {
   CardContent,
   CardFooter,
   CardHeader,
+  CardTitle,
 } from '@/components/ui/card';
 import {
   Empty,
@@ -153,9 +154,9 @@ export function OcrSourcePanel({
       className="min-w-0 overflow-visible"
     >
       <CardHeader>
-        <h2 id="ocr-source-heading" className="text-base font-semibold">
-          Source
-        </h2>
+        <CardTitle>
+          <h2 id="ocr-source-heading">Source</h2>
+        </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-2">
         <div className="flex h-16 min-w-0 items-center gap-2">

@@ -2,6 +2,8 @@
 
 import { ocrAssets, pdfAssetBase } from '@/features/converter/ocr/manifest';
 
+import { isTesseractAssetPath, tesseractAssets } from './tesseract-assets';
+
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const page = '/ocr';
 
@@ -106,6 +108,17 @@ worker.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== worker.location.origin) return;
+  if (isTesseractAssetPath(url.pathname)) {
+    event.respondWith(
+      (async () => {
+        const saved = await caches.match(request, {
+          cacheName: tesseractAssets.cache,
+        });
+        return saved ?? fetch(request);
+      })()
+    );
+    return;
+  }
   const navigation = request.mode === 'navigate' && url.pathname === page;
   if (!navigation && !isShellAsset(url.pathname)) return;
   event.respondWith(

@@ -1,7 +1,22 @@
-import { CircleAlert, CircleCheck, Download } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
 import {
   Popover,
   PopoverContent,
@@ -9,6 +24,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
+import { Separator } from '@/components/ui/separator';
 import {
   Tooltip,
   TooltipContent,
@@ -16,12 +32,15 @@ import {
 } from '@/components/ui/tooltip';
 import type { inspectOcrAssets } from '@/features/converter/ocr/assets';
 import {
+  handwritingAssets,
   ocrAssets,
-  ocrDownloadBytes,
   pdfRuntimeVersion,
 } from '@/features/converter/ocr/manifest';
 import { formatOcrBytes } from '@/features/converter/ocr/ocr-source-panel';
 import type { OcrProgress } from '@/features/converter/ocr/types';
+
+import { getOcrModel, type OcrModelId, ocrModels } from './providers';
+import { tesseractAssets } from './tesseract-assets';
 
 export function isAssetProgress(progress: OcrProgress | null) {
   return progress && 'asset' in progress ? progress : null;
@@ -48,6 +67,9 @@ const assetNames = {
 } satisfies Record<keyof typeof ocrAssets.files, string>;
 
 export function OcrModelStatus({
+  modelId,
+  modelStates,
+  onChoose,
   assets,
   shell,
   engine,
@@ -62,6 +84,9 @@ export function OcrModelStatus({
   onCancel,
   onRemove,
 }: {
+  modelId: OcrModelId;
+  modelStates: Partial<Record<OcrModelId, 'cached' | 'missing' | 'incomplete'>>;
+  onChoose: (value: OcrModelId) => void;
   assets: Awaited<ReturnType<typeof inspectOcrAssets>> | null;
   shell: boolean;
   engine: boolean;
@@ -76,6 +101,21 @@ export function OcrModelStatus({
   onCancel: () => void;
   onRemove: () => void;
 }) {
+  const model = getOcrModel(modelId);
+  const modelFiles =
+    modelId !== 'tesseract-best-tamil'
+      ? Object.entries(
+          modelId === 'tamil-handwritten'
+            ? handwritingAssets.files
+            : ocrAssets.files
+        ).map(([key, asset]) => ({
+          ...asset,
+          label: assetNames[key as keyof typeof assetNames],
+        }))
+      : tesseractAssets.files.map((asset) => ({
+          ...asset,
+          label: asset.path.split('/').at(-1)!,
+        }));
   const trigger = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -216,7 +256,7 @@ export function OcrModelStatus({
             </p>
           </div>
           <p className="text-sm">
-            PP-OCRv5 mobile{' '}
+            {model.label}{' '}
             <span className="text-muted-foreground">· Tamil and English</span>
           </p>
           <div
@@ -249,7 +289,11 @@ export function OcrModelStatus({
                 )}
               </>
             )}
-            {error && !showRing && <p className="text-destructive">{error}</p>}
+            {error && !showRing && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
             {message && !showRing && !error && <p>{message}</p>}
           </div>
           {canCancel && (
@@ -270,73 +314,142 @@ export function OcrModelStatus({
                   : 'Download OCR files'}
             </Button>
           )}
-          <details className="border-t pt-1 text-xs">
-            <summary
-              className="cursor-pointer rounded-sm py-2 font-medium
-                focus-visible:outline-2 focus-visible:outline-ring"
+          <Separator />
+          <div className="grid gap-1 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Other models</p>
+            <ItemGroup>
+              {ocrModels
+                .filter((entry) => entry.id !== modelId)
+                .map((entry) => (
+                  <Item
+                    key={entry.id}
+                    role="listitem"
+                    size="xs"
+                    variant="outline"
+                  >
+                    <ItemContent className="min-w-0">
+                      <ItemTitle className="line-clamp-none leading-snug">
+                        {entry.label}
+                      </ItemTitle>
+                      <ItemDescription>
+                        {formatOcrBytes(entry.bytes)}
+                      </ItemDescription>
+                      <Badge
+                        variant={
+                          modelStates[entry.id] === 'cached'
+                            ? 'secondary'
+                            : modelStates[entry.id] === 'incomplete'
+                              ? 'destructive'
+                              : 'outline'
+                        }
+                      >
+                        {modelStates[entry.id] === 'cached'
+                          ? 'Installed'
+                          : modelStates[entry.id] === 'incomplete'
+                            ? 'Incomplete'
+                            : 'Not downloaded'}
+                      </Badge>
+                    </ItemContent>
+                    <ItemActions>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-10"
+                        disabled={busy || !entry.available}
+                        onClick={() => onChoose(entry.id)}
+                      >
+                        Manage
+                      </Button>
+                    </ItemActions>
+                  </Item>
+                ))}
+            </ItemGroup>
+          </div>
+          <Separator />
+          <Collapsible className="text-xs">
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="group w-full justify-between"
+                />
+              }
             >
               Technical details
-            </summary>
-            <dl className="grid gap-1.5 pt-1 text-muted-foreground">
-              {progress && (
+              <ChevronDown
+                data-icon="inline-end"
+                className="group-aria-expanded:rotate-180"
+              />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <dl className="grid gap-1.5 pt-1 text-muted-foreground">
+                {progress && (
+                  <div>
+                    <dt className="font-medium text-foreground">
+                      Current file
+                    </dt>
+                    <dd className="break-all">{progress.asset}</dd>
+                  </div>
+                )}
                 <div>
-                  <dt className="font-medium text-foreground">Current file</dt>
-                  <dd className="break-all">{progress.asset}</dd>
-                </div>
-              )}
-              <div>
-                <dt className="font-medium text-foreground">
-                  Model identifier
-                </dt>
-                <dd>{ocrAssets.version}</dd>
-              </div>
-              {Object.entries(ocrAssets.files).map(([key, file]) => (
-                <div key={key}>
                   <dt className="font-medium text-foreground">
-                    {assetNames[key as keyof typeof assetNames]}
+                    Model identifier
                   </dt>
-                  <dd className="break-all tabular-nums">
-                    {file.path.split('/').at(-1)} · {formatOcrBytes(file.bytes)}
+                  <dd>{model.id}</dd>
+                </div>
+                {modelFiles.map((file) => (
+                  <div key={file.path}>
+                    <dt className="font-medium text-foreground">
+                      {file.label}
+                    </dt>
+                    <dd className="break-all tabular-nums">
+                      {file.path.split('/').at(-1)} ·{' '}
+                      {formatOcrBytes(file.bytes)}
+                    </dd>
+                  </div>
+                ))}
+                <div>
+                  <dt className="font-medium text-foreground">
+                    Verified model and WASM storage
+                  </dt>
+                  <dd className="tabular-nums">
+                    {formatOcrBytes(assets?.bytes ?? 0)} /{' '}
+                    {formatOcrBytes(model.bytes ?? 0)}
                   </dd>
                 </div>
-              ))}
-              <div>
-                <dt className="font-medium text-foreground">
-                  Verified model and WASM storage
-                </dt>
-                <dd className="tabular-nums">
-                  {formatOcrBytes(assets?.bytes ?? 0)} /{' '}
-                  {formatOcrBytes(ocrDownloadBytes)}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-foreground">
-                  Runtime versions
-                </dt>
-                <dd>
-                  ONNX {ocrAssets.runtimeVersion} · PDF.js {pdfRuntimeVersion}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-foreground">OCR engine</dt>
-                <dd>
-                  {engine
-                    ? 'Initialized for recognition'
-                    : 'Starts when needed'}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-medium text-foreground">
-                  OCR page and PDF reader
-                </dt>
-                <dd>
-                  {shell
-                    ? 'Saved with the OCR worker and required page assets'
-                    : 'Offline files unavailable'}
-                </dd>
-              </div>
-            </dl>
-          </details>
+                <div>
+                  <dt className="font-medium text-foreground">
+                    Runtime versions
+                  </dt>
+                  <dd>
+                    {modelId !== 'tesseract-best-tamil'
+                      ? 'ONNX ' + ocrAssets.runtimeVersion
+                      : 'Tesseract.js 7.0.0'}{' '}
+                    · PDF.js {pdfRuntimeVersion}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-foreground">OCR engine</dt>
+                  <dd>
+                    {engine
+                      ? 'Initialized for recognition'
+                      : 'Starts when needed'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-foreground">
+                    OCR page and PDF reader
+                  </dt>
+                  <dd>
+                    {shell
+                      ? 'Saved with the OCR worker and required page assets'
+                      : 'Offline files unavailable'}
+                  </dd>
+                </div>
+              </dl>
+            </CollapsibleContent>
+          </Collapsible>
           {!busy &&
             hasStoredModels &&
             (confirmRemove ? (

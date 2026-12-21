@@ -7,6 +7,7 @@ import {
   CardContent,
   CardFooter,
   CardHeader,
+  CardTitle,
 } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -117,9 +118,9 @@ export function OcrResultPanel({
       className="min-w-0 overflow-visible"
     >
       <CardHeader>
-        <h2 id="ocr-output-heading" className="text-base font-semibold">
-          Extracted text
-        </h2>
+        <CardTitle>
+          <h2 id="ocr-output-heading">Extracted text</h2>
+        </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-2">
         <div className="flex h-16 min-w-0 items-end gap-2">

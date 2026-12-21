@@ -20,16 +20,26 @@ import type {
   OcrResponse,
 } from '@/features/converter/ocr/types';
 
+import {
+  decodeHandwritingCtc,
+  handwritingInput,
+  loadHandwritingVocabulary,
+} from './handwriting';
+import { handwritingAssets, ocrAssets } from './manifest';
+
 const maxRegions = 200;
 const send = (message: OcrResponse) => self.postMessage(message);
 
-async function initialize(provider: ExecutionProvider) {
-  const files = await loadOcrAssets((progress) =>
-    send({ type: 'progress', progress })
+async function initialize(provider: ExecutionProvider, handwriting = false) {
+  const files = await loadOcrAssets(
+    (progress) => send({ type: 'progress', progress }),
+    handwriting ? handwritingAssets : ocrAssets
   );
   send({ type: 'progress', progress: { stage: 'initialize' } });
   const start = performance.now();
-  const dictionary = loadDictionary(files.dictionary);
+  const dictionary = handwriting
+    ? loadHandwritingVocabulary(files.dictionary)
+    : loadDictionary(files.dictionary);
   env.wasm.numThreads = 1;
   env.wasm.wasmBinary = files.wasm;
   const options = { executionProviders: [provider] };
@@ -43,6 +53,7 @@ async function initialize(provider: ExecutionProvider) {
       detector,
       recognizer,
       dictionary,
+      handwriting,
       provider,
       initializationMs: performance.now() - start,
     };
@@ -71,6 +82,36 @@ async function run(
   }
 }
 
+async function recognizeHandwritingLine(
+  source: Parameters<typeof handwritingInput>[0],
+  box: Parameters<typeof handwritingInput>[1],
+  sessions: Sessions
+) {
+  const { tensor, width, validWidth } = handwritingInput(source, box);
+  const x = new Tensor('float32', tensor, [1, 1, 64, width]);
+  const w = new Tensor('int64', BigInt64Array.of(BigInt(validWidth)), [1]);
+  try {
+    const outputs = await sessions.recognizer.run({ x, w }, ['lg', 'ln']);
+    try {
+      if (
+        !(outputs.lg.data instanceof Float32Array) ||
+        !(outputs.ln.data instanceof BigInt64Array)
+      )
+        throw new Error('Invalid handwriting model response.');
+      return decodeHandwritingCtc(
+        outputs.lg.data,
+        outputs.lg.dims,
+        Number(outputs.ln.data[0]),
+        sessions.dictionary
+      );
+    } finally {
+      Object.values(outputs).forEach((tensor) => tensor.dispose());
+    }
+  } finally {
+    x.dispose();
+    w.dispose();
+  }
+}
 async function recognize(input: OcrImage, sessions: Sessions) {
   const start = performance.now() - ('decodeMs' in input ? input.decodeMs : 0);
   if ('image' in input)
@@ -101,6 +142,23 @@ async function recognize(input: OcrImage, sessions: Sessions) {
       output.dispose();
     }
 
+    // The lightweight recognizer expects a single line. Preserve normal detector
+    // reading order; a wide, single-line crop is an explicit fallback.
+    if (
+      sessions.handwriting &&
+      !detections.regions.length &&
+      width / height >= 2
+    ) {
+      detections.regions.push({
+        box: [
+          { x: 0, y: 0 },
+          { x: width - 1, y: 0 },
+          { x: width - 1, y: height - 1 },
+          { x: 0, y: height - 1 },
+        ],
+        detectionConfidence: 0,
+      });
+    }
     const rows = readingRows(detections.regions);
     const total = Math.min(maxRegions, detections.regions.length);
     const regions: OcrRegion[] = [];
@@ -118,6 +176,16 @@ async function recognize(input: OcrImage, sessions: Sessions) {
             type: 'progress',
             progress: { stage: 'recognize', completed: regions.length, total },
           });
+          if (sessions.handwriting) {
+            const result = await recognizeHandwritingLine(
+              source,
+              box.box,
+              sessions
+            );
+            regions.push({ ...box, ...result });
+            if (result.text) fragments.push(result.text);
+            continue;
+          }
           const output = await run(
             sessions.recognizer,
             recognizerInput(source, box.box)
@@ -166,7 +234,7 @@ self.addEventListener('message', async ({ data }: MessageEvent<OcrRequest>) => {
   busy = true;
   try {
     if (data.action === 'initialize') {
-      sessions ??= await initialize(data.provider);
+      sessions ??= await initialize(data.provider, data.handwriting);
       send({
         type: 'ready',
         initializationMs: sessions.initializationMs,

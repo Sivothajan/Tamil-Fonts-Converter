@@ -4,6 +4,7 @@ import { SearchIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
+import { Badge } from '@/components/ui/badge';
 import {
   Combobox,
   ComboboxContent,
@@ -81,9 +82,9 @@ export default function NavigationSearch() {
                 className="min-h-10 text-base"
               >
                 <span>{item.label}</span>
-                <span className="ml-auto text-xs text-muted-foreground">
+                <Badge variant="outline" className="ml-auto">
                   {item.kind}
-                </span>
+                </Badge>
               </ComboboxItem>
             )}
           </ComboboxList>

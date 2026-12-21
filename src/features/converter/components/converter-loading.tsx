@@ -13,8 +13,8 @@ export default function ConverterLoading({
       aria-busy="true"
       aria-label="Loading"
     >
-      <div aria-hidden="true" className="space-y-4">
-        <header className="space-y-1.5">
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        <header className="flex flex-col gap-1.5">
           <Skeleton className="h-5 w-28" />
           <Skeleton className="h-8 w-3/4 max-w-md sm:h-9" />
           <Skeleton className="h-6 w-2/3 max-w-xs" />
@@ -35,7 +35,7 @@ export default function ConverterLoading({
             <CardContent className="grid gap-3">
               <div className="grid w-full max-w-sm grid-cols-2 gap-3">
                 {[0, 1].map((column) => (
-                  <div key={column} className="space-y-2">
+                  <div key={column} className="flex flex-col gap-2">
                     <Skeleton className="h-6 w-12" />
                     <Skeleton className="h-10" />
                   </div>
@@ -43,7 +43,7 @@ export default function ConverterLoading({
               </div>
               <div className="grid gap-3 md:grid-cols-2">
                 {[0, 1].map((column) => (
-                  <div key={column} className="space-y-2">
+                  <div key={column} className="flex flex-col gap-2">
                     <Skeleton className="h-6 w-24" />
                     <Skeleton className="h-(--editor-pane-height)" />
                   </div>

@@ -178,3 +178,28 @@ The browser used a shared vertical gutter to read each column in turn.
   The transcript covers the prominent Tamil and English titles.
   [Original scan](<https://commons.wikimedia.org/wiki/File:First_page_of_Virakesari_(06.08.1930).png>)
   [US term reference](https://cspd.law.duke.edu/publicdomainday/2026)
+
+## Additional local model: Tesseract Best
+
+The model selector also offers Tesseract Best (Tamil + English). It is independent from PaddleOCR, disabled for extraction until explicitly downloaded, and runs locally using Tesseract.js 7.0.0. The pinned language weights come from https://github.com/tesseract-ocr/tessdata_best/tree/e12c65a915945e4c28e237a9b52bc4a8f39a0cec (Apache-2.0). The complete verified pack is 33,236,832 bytes including both language weights and runtime variants. Runtime uses the plain LSTM WASM core because the relaxed-SIMD core aborted with the Best floating-point weights in Chromium. All assets use same-origin paths and an independent cache; removing Tesseract does not remove PaddleOCR.
+
+A Chromium real-model test extracted the mixed fixture as `தமிழ்\u200c Tamil 2026` (one extra ZWNJ versus the manual reference), and reopened/extracted the fixture while offline. This is not a generalized accuracy claim or evidence of handwriting support.
+
+## Experimental handwritten Tamil model
+
+The selectable Pleias Handwriting provider uses the MIT-licensed 5.97M-parameter world-script handwriting specialist (https://huggingface.co/PleIAs/Pleias-OCR-Extended/tree/17a2c610f7c02637e6dddf279b23a0af6ad4d051), unmodified 24,132,156-byte ONNX weights and a 28,838-byte vocabulary. It reuses the PaddleOCR detector and WASM but has an independent cache so removing either provider leaves the other intact. The browser downloads its pack only when explicitly requested. It uses 64-pixel grayscale ink tensors, stride-4 width padding and the publisher's two-reserved-class greedy CTC rule, with browser crop/resize differences. It is a manual experimental option, not the upstream full handwriting segmentation/router. A wide crop fallback handles an undetected single line; complex, curved or multi-column handwriting is unverified.
+
+On the public publisher example at https://huggingface.co/sabaridsnfuji/Tamil_Offline_Handwritten_OCR/resolve/d6a072c/samples/72.jpg, the handwritten word was visually verified as செகுவேரா. The local ONNX probe and Chromium browser test both transcribed it exactly, including after offline reload. This single-word check is not enough to claim general accuracy. The sample is not redistributed; to repeat the browser test supply its local path through TFC_HANDWRITING_SAMPLE and run the test matching experimental handwriting. Larger Tamil ViT/RoBERTa and Meenakshi TrOCR weights were not integrated: the former lacks reliable handwriting evaluation and both need word cropping and ONNX export. The smaller MIT model already provides a real browser-compatible option. No automatic print/handwriting classification is claimed.
+
+## Multi-model comparison and printed benchmark
+
+The OCR toolbar remembers the chosen model. Its existing download popover lists the other independently cached packs; choose Manage to switch to that model's installation controls. Compare models runs two installed providers sequentially on the same current image or PDF page, preserves the current editable output, and offers separately editable results. Only an explicit Use result replaces the current output. Manual model choice remains the default; no unvalidated automatic handwriting classifier or remote provider is enabled.
+
+On the same eight manually transcribed printed fixtures in Chromium, pooled NFC code-point CER / whitespace-token WER was:
+
+| Model          | All CER | All WER | Tamil CER | Mixed CER | Exact |
+| -------------- | ------: | ------: | --------: | --------: | ----: |
+| PaddleOCR v5   |   10.2% |   33.3% |      5.8% |     25.6% |   2/8 |
+| Tesseract Best |   28.7% |   66.7% |     19.3% |     61.5% |   0/8 |
+
+Tesseract added zero-width non-joiners to several correctly recognized words, returned an empty result for the Virakesari scan, and used a different column reading order. The raw OCR text remains editable and uncorrected. Its verified setup took about 2.0 s on localhost; UI-observed extraction took 0.26–1.91 s for individual fixtures. The browser test includes UI and decode overhead, so latency is not directly comparable to the worker-only PaddleOCR timings. This small benchmark supports retaining PaddleOCR as the default. The experimental handwriting provider matched one independent public handwritten word (0 character errors) and reopened offline; no broader handwriting accuracy or peak memory claim is made. Sarvam Vision was reviewed as a cloud-only optional future provider, deliberately not enabled because this implementation is local-first and has no approved server credential/configuration.
