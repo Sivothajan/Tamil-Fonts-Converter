@@ -14,9 +14,10 @@ import { fontHref } from '@/features/converter/lib/font-routes';
 export default function EncodingDirectory() {
   return (
     <main
-      className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 sm:px-6 sm:py-6"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-5 sm:px-6
+        sm:py-6"
     >
-      <header className="space-y-2">
+      <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           Tamil Fonts Converter
         </h1>

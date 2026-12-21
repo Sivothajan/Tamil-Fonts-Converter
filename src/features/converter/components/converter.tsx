@@ -3,7 +3,9 @@
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 
+import { ModelSelect } from '@/components/model-select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -12,10 +14,6 @@ import {
   FieldGroup,
   FieldLabel,
 } from '@/components/ui/field';
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import EncodingBreadcrumb from '@/features/converter/components/encoding-breadcrumb';
@@ -170,9 +168,10 @@ export default function Converter({
 
   return (
     <main
-      className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:px-6 sm:py-6"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-4 sm:px-6
+        sm:py-6"
     >
-      <header className="space-y-1.5">
+      <header className="flex flex-col gap-1.5">
         <EncodingBreadcrumb current="Converter" />
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {from} to {to}
@@ -226,32 +225,32 @@ export default function Converter({
                     {thanglishModels.length > 1 ? (
                       <>
                         <FieldLabel htmlFor="thanglish-model">Model</FieldLabel>
-                        <NativeSelect
+                        <ModelSelect
                           id="thanglish-model"
                           value={thanglish.model.id}
-                          onChange={(event) => {
+                          options={thanglishModels.map(
+                            ({ id, name, version }) => ({
+                              value: id,
+                              label: name + ' ' + version,
+                            })
+                          )}
+                          onChange={(value) => {
                             const model = thanglishModels.find(
-                              ({ id }) => id === event.target.value
+                              ({ id }) => id === value
                             );
                             if (!model) return;
                             setCopyResult(null);
                             thanglish.changeModel(model, text, liveTyping);
                           }}
-                        >
-                          {thanglishModels.map(({ id, name, version }) => (
-                            <NativeSelectOption key={id} value={id}>
-                              {name} {version}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
+                        />
                       </>
                     ) : (
-                      <p
-                        className="text-sm"
+                      <Badge
+                        variant="outline"
                         title={`Version ${thanglish.model.version}`}
                       >
                         Model: {thanglish.model.name}
-                      </p>
+                      </Badge>
                     )}
                     <FieldDescription
                       role="status"
