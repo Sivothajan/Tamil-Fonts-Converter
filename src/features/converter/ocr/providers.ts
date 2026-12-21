@@ -1,4 +1,5 @@
 import { ocrAssets, ocrDownloadBytes } from './manifest';
+import { tesseractAssets, tesseractDownloadBytes } from './tesseract-assets';
 
 export const defaultOcrModelId = 'ppocr-v5-tamil';
 
@@ -21,9 +22,9 @@ export const ocrModels = [
     license: 'Apache-2.0',
     printed: true,
     handwritten: false,
-    available: false,
-    bytes: null,
-    cache: 'tfc-tesseract-best-tamil-v1',
+    available: true,
+    bytes: tesseractDownloadBytes,
+    cache: tesseractAssets.cache,
   },
   {
     id: 'tamil-handwritten',

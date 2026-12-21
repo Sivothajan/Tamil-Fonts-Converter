@@ -27,7 +27,7 @@ export class OcrClient {
     if (typeof caches !== 'undefined') {
       await Promise.all(
         (await caches.keys())
-          .filter((key) => key.startsWith('tfc-ocr-models-'))
+          .filter((key) => key === ocrAssets.cache)
           .map((key) => caches.delete(key))
       );
     }

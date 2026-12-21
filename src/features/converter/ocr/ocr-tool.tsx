@@ -1,7 +1,11 @@
 'use client';
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@/components/ui/native-select';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { inspectOcrAssets } from '@/features/converter/ocr/assets';
 import { OcrClient } from '@/features/converter/ocr/client';
@@ -15,10 +19,23 @@ import { hasOcrShell, prepareOcrShell } from '@/features/converter/ocr/offline';
 import type { OcrProgress, Rotation } from '@/features/converter/ocr/types';
 import { useOcrDocument } from '@/features/converter/ocr/use-ocr-document';
 
+import {
+  defaultOcrModelId,
+  type OcrModelId,
+  ocrModels,
+  resolveOcrModelId,
+} from './providers';
+import { inspectTesseractAssets } from './tesseract-assets';
+import { TesseractClient } from './tesseract-client';
+
 type Task = 'download' | 'ocr' | 'pdf' | 'remove';
 
-async function checkModels() {
-  return inspectOcrAssets().catch(() => ({
+async function checkModels(id: OcrModelId = defaultOcrModelId) {
+  return (
+    id === 'tesseract-best-tamil'
+      ? inspectTesseractAssets()
+      : inspectOcrAssets()
+  ).catch(() => ({
     status: 'missing' as const,
     bytes: 0,
   }));
@@ -50,7 +67,28 @@ function progressLabel(progress: OcrProgress | null) {
 }
 
 export default function OcrTool() {
-  const [client] = useState(() => new OcrClient());
+  const [modelId, setModelId] = useState<OcrModelId>(defaultOcrModelId);
+  const client = useMemo(
+    () =>
+      modelId === 'tesseract-best-tamil'
+        ? new TesseractClient()
+        : new OcrClient(),
+    [modelId]
+  );
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        setModelId(resolveOcrModelId(localStorage.getItem('tfc-ocr-model')));
+      } catch {
+        /* storage unavailable */
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const source = useOcrDocument();
   const { image, preparing, documentError } = source;
   const [rotation, setRotation] = useState<Rotation>(0);
@@ -77,20 +115,21 @@ export default function OcrTool() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void Promise.all([checkModels(), hasOcrShell().catch(() => false)]).then(
-      ([files, saved]) => {
-        if (controller.signal.aborted || operation.current) return;
-        setAssets(files);
-        setShell(saved);
-      }
-    );
+    void Promise.all([
+      checkModels(modelId),
+      hasOcrShell().catch(() => false),
+    ]).then(([files, saved]) => {
+      if (controller.signal.aborted || operation.current) return;
+      setAssets(files);
+      setShell(saved);
+    });
     return () => {
       controller.abort();
       operation.current?.abort();
       operation.current = null;
       client.dispose();
     };
-  }, [client]);
+  }, [client, modelId]);
 
   async function chooseInput(file: File) {
     if (task === 'ocr' || task === 'pdf' || preparing) return;
@@ -207,7 +246,7 @@ export default function OcrTool() {
       if (assets.status !== 'cached')
         void navigator.storage?.persist?.().catch(() => false);
       if (action === 'download' && engine) {
-        const currentAssets = await checkModels();
+        const currentAssets = await checkModels(modelId);
         signal.throwIfAborted();
         if (currentAssets.status !== 'cached') {
           client.dispose();
@@ -223,7 +262,7 @@ export default function OcrTool() {
       setEngine(true);
 
       if (action === 'download') {
-        const files = await checkModels();
+        const files = await checkModels(modelId);
         signal.throwIfAborted();
         setAssets(files);
         if (files.status !== 'cached')
@@ -264,7 +303,7 @@ export default function OcrTool() {
         if (!modelAction) setError(message);
       }
     } finally {
-      const files = await checkModels();
+      const files = await checkModels(modelId);
       if (operation.current === controller) {
         operation.current = null;
         setAssets(files);
@@ -333,42 +372,76 @@ export default function OcrTool() {
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               Tamil OCR
             </h1>
-            <OcrModelStatus
-              assets={assets}
-              shell={shell}
-              engine={engine}
-              stageType={
-                modelSetup
-                  ? cancelling
-                    ? 'cancel'
-                    : task === 'remove'
-                      ? 'remove'
-                      : (progress?.stage ?? 'prepare')
-                  : undefined
-              }
-              progress={assetProgress}
-              message={modelMessage}
-              error={modelError}
-              busy={Boolean(task)}
-              canCancel={
-                (task === 'download' || (extracting && modelSetup)) &&
-                !cancelling
-              }
-              onInspect={async () => {
-                if (operation.current) return;
-                const version = operationVersion.current;
-                const [files, saved] = await Promise.all([
-                  checkModels(),
-                  hasOcrShell().catch(() => false),
-                ]);
-                if (version !== operationVersion.current) return;
-                setAssets(files);
-                setShell(saved);
-              }}
-              onDownload={() => void start('download')}
-              onCancel={cancel}
-              onRemove={() => void start('remove')}
-            />
+            <div className="flex min-w-0 items-center gap-2">
+              <NativeSelect
+                aria-label="OCR model"
+                value={modelId}
+                className="max-w-44"
+                disabled={Boolean(task)}
+                onChange={(event) => {
+                  const next = resolveOcrModelId(event.target.value);
+                  if (next === modelId) return;
+                  setAssets(null);
+                  setEngine(false);
+                  setModelError('');
+                  setModelMessage('');
+                  setModelId(next);
+                  try {
+                    localStorage.setItem('tfc-ocr-model', next);
+                  } catch {
+                    /* storage unavailable */
+                  }
+                }}
+              >
+                {ocrModels.map((model) => (
+                  <NativeSelectOption
+                    key={model.id}
+                    value={model.id}
+                    disabled={!model.available}
+                  >
+                    {model.label}
+                    {!model.available ? ' (Experimental)' : ''}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <OcrModelStatus
+                modelId={modelId}
+                assets={assets}
+                shell={shell}
+                engine={engine}
+                stageType={
+                  modelSetup
+                    ? cancelling
+                      ? 'cancel'
+                      : task === 'remove'
+                        ? 'remove'
+                        : (progress?.stage ?? 'prepare')
+                    : undefined
+                }
+                progress={assetProgress}
+                message={modelMessage}
+                error={modelError}
+                busy={Boolean(task)}
+                canCancel={
+                  (task === 'download' || (extracting && modelSetup)) &&
+                  !cancelling
+                }
+                onInspect={async () => {
+                  if (operation.current) return;
+                  const version = operationVersion.current;
+                  const [files, saved] = await Promise.all([
+                    checkModels(modelId),
+                    hasOcrShell().catch(() => false),
+                  ]);
+                  if (version !== operationVersion.current) return;
+                  setAssets(files);
+                  setShell(saved);
+                }}
+                onDownload={() => void start('download')}
+                onCancel={cancel}
+                onRemove={() => void start('remove')}
+              />
+            </div>
           </div>
           <p className="min-h-12 text-muted-foreground sm:min-h-6">
             Extract editable Tamil and English from images and scanned PDFs.
@@ -378,7 +451,12 @@ export default function OcrTool() {
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
           <OcrSourcePanel
             image={image}
-            canExtract={Boolean(assets && !task && !preparing)}
+            canExtract={Boolean(
+              assets &&
+              !task &&
+              !preparing &&
+              (modelId === defaultOcrModelId || assets.status === 'cached')
+            )}
             busy={extracting || preparing}
             canCancel={preparing || (!cancelling && extracting)}
             rotation={rotation}

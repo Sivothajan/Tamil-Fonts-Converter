@@ -17,11 +17,18 @@ import {
 import type { inspectOcrAssets } from '@/features/converter/ocr/assets';
 import {
   ocrAssets,
-  ocrDownloadBytes,
   pdfRuntimeVersion,
 } from '@/features/converter/ocr/manifest';
 import { formatOcrBytes } from '@/features/converter/ocr/ocr-source-panel';
 import type { OcrProgress } from '@/features/converter/ocr/types';
+
+import {
+  defaultOcrModelId,
+  getOcrModel,
+  type OcrModelId,
+  ocrModels,
+} from './providers';
+import { tesseractAssets } from './tesseract-assets';
 
 export function isAssetProgress(progress: OcrProgress | null) {
   return progress && 'asset' in progress ? progress : null;
@@ -48,6 +55,7 @@ const assetNames = {
 } satisfies Record<keyof typeof ocrAssets.files, string>;
 
 export function OcrModelStatus({
+  modelId,
   assets,
   shell,
   engine,
@@ -62,6 +70,7 @@ export function OcrModelStatus({
   onCancel,
   onRemove,
 }: {
+  modelId: OcrModelId;
   assets: Awaited<ReturnType<typeof inspectOcrAssets>> | null;
   shell: boolean;
   engine: boolean;
@@ -76,6 +85,17 @@ export function OcrModelStatus({
   onCancel: () => void;
   onRemove: () => void;
 }) {
+  const model = getOcrModel(modelId);
+  const modelFiles =
+    modelId === defaultOcrModelId
+      ? Object.entries(ocrAssets.files).map(([key, asset]) => ({
+          ...asset,
+          label: assetNames[key as keyof typeof assetNames],
+        }))
+      : tesseractAssets.files.map((asset) => ({
+          ...asset,
+          label: asset.path.split('/').at(-1)!,
+        }));
   const trigger = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -216,7 +236,7 @@ export function OcrModelStatus({
             </p>
           </div>
           <p className="text-sm">
-            PP-OCRv5 mobile{' '}
+            {model.label}{' '}
             <span className="text-muted-foreground">· Tamil and English</span>
           </p>
           <div
@@ -270,6 +290,18 @@ export function OcrModelStatus({
                   : 'Download OCR files'}
             </Button>
           )}
+          <div className="border-t pt-2 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Other models</p>
+            {ocrModels
+              .filter((entry) => entry.id !== modelId)
+              .map((entry) => (
+                <p key={entry.id} className="mt-1">
+                  {entry.label} ·{' '}
+                  {entry.available ? 'Select to manage' : 'Not available yet'}
+                  {entry.bytes ? ' · ' + formatOcrBytes(entry.bytes) : ''}
+                </p>
+              ))}
+          </div>
           <details className="border-t pt-1 text-xs">
             <summary
               className="cursor-pointer rounded-sm py-2 font-medium
@@ -288,13 +320,11 @@ export function OcrModelStatus({
                 <dt className="font-medium text-foreground">
                   Model identifier
                 </dt>
-                <dd>{ocrAssets.version}</dd>
+                <dd>{model.id}</dd>
               </div>
-              {Object.entries(ocrAssets.files).map(([key, file]) => (
-                <div key={key}>
-                  <dt className="font-medium text-foreground">
-                    {assetNames[key as keyof typeof assetNames]}
-                  </dt>
+              {modelFiles.map((file) => (
+                <div key={file.path}>
+                  <dt className="font-medium text-foreground">{file.label}</dt>
                   <dd className="break-all tabular-nums">
                     {file.path.split('/').at(-1)} · {formatOcrBytes(file.bytes)}
                   </dd>
@@ -306,7 +336,7 @@ export function OcrModelStatus({
                 </dt>
                 <dd className="tabular-nums">
                   {formatOcrBytes(assets?.bytes ?? 0)} /{' '}
-                  {formatOcrBytes(ocrDownloadBytes)}
+                  {formatOcrBytes(model.bytes ?? 0)}
                 </dd>
               </div>
               <div>
@@ -314,7 +344,10 @@ export function OcrModelStatus({
                   Runtime versions
                 </dt>
                 <dd>
-                  ONNX {ocrAssets.runtimeVersion} · PDF.js {pdfRuntimeVersion}
+                  {modelId === defaultOcrModelId
+                    ? 'ONNX ' + ocrAssets.runtimeVersion
+                    : 'Tesseract.js 7.0.0'}{' '}
+                  · PDF.js {pdfRuntimeVersion}
                 </dd>
               </div>
               <div>

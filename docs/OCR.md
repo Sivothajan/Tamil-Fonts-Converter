@@ -178,3 +178,9 @@ The browser used a shared vertical gutter to read each column in turn.
   The transcript covers the prominent Tamil and English titles.
   [Original scan](<https://commons.wikimedia.org/wiki/File:First_page_of_Virakesari_(06.08.1930).png>)
   [US term reference](https://cspd.law.duke.edu/publicdomainday/2026)
+
+## Additional local model: Tesseract Best
+
+The model selector also offers Tesseract Best (Tamil + English). It is independent from PaddleOCR, disabled for extraction until explicitly downloaded, and runs locally using Tesseract.js 7.0.0. The pinned language weights come from https://github.com/tesseract-ocr/tessdata_best/tree/e12c65a915945e4c28e237a9b52bc4a8f39a0cec (Apache-2.0). The complete verified pack is 33,236,832 bytes including both language weights and runtime variants. Runtime uses the plain LSTM WASM core because the relaxed-SIMD core aborted with the Best floating-point weights in Chromium. All assets use same-origin paths and an independent cache; removing Tesseract does not remove PaddleOCR.
+
+A Chromium real-model test extracted the mixed fixture as `தமிழ்\u200c Tamil 2026` (one extra ZWNJ versus the manual reference), and reopened/extracted the fixture while offline. This is not a generalized accuracy claim or evidence of handwriting support.

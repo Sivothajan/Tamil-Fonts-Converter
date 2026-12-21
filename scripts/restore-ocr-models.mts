@@ -30,3 +30,20 @@ const assets = await Promise.all(
 );
 await mkdir(`public${ocrAssets.modelPath}`, { recursive: true });
 await Promise.all(assets.map(({ bytes, path }) => Bun.write(path, bytes)));
+
+const { tesseractAssets } =
+  await import('../src/features/converter/ocr/tesseract-assets');
+const tesseractSource =
+  'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec';
+await mkdir('public' + tesseractAssets.modelPath, { recursive: true });
+for (const asset of tesseractAssets.files.filter((file) =>
+  file.path.endsWith('.traineddata')
+)) {
+  const name = asset.path.split('/').at(-1)!;
+  const response = await fetch(tesseractSource + '/' + name);
+  if (!response.ok) throw new Error('Could not download ' + name);
+  const bytes = await response.arrayBuffer();
+  if (!(await matchesOcrAsset(bytes, asset)))
+    throw new Error('Tesseract asset integrity check failed: ' + name);
+  await Bun.write('public' + asset.path, bytes);
+}
